@@ -1,0 +1,12 @@
+[project]
+name = "vitrine"
+version = "0.1.0"
+description = "One command to run the Vintém, Balaio and Prosa showcases together"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]

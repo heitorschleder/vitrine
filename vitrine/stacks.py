@@ -1,0 +1,96 @@
+"""The three showcases, where their checkouts live and how to tell they are up."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Stack:
+    key: str
+    repo: str
+    title: str
+    needs: tuple[str, ...]
+    urls: tuple[tuple[str, str], ...]
+    health: tuple[str, ...]
+    # One-shot services nothing depends on; they run to completion after the others are healthy.
+    jobs: tuple[str, ...] = ()
+
+
+STACKS: dict[str, Stack] = {
+    "pay": Stack(
+        key="pay",
+        repo="vintem",
+        title="Vintém (payments)",
+        needs=(),
+        urls=(
+            ("Merchant dashboard", "http://localhost:8412"),
+            ("Payments API", "http://localhost:8411"),
+            ("Ledger API", "http://localhost:8410"),
+            ("Wallet API", "http://localhost:8413"),
+            ("Grafana", "http://127.0.0.1:3410"),
+        ),
+        health=(
+            "http://localhost:8410/actuator/health",
+            "http://localhost:8411/actuator/health",
+        ),
+    ),
+    "market": Stack(
+        key="market",
+        repo="balaio",
+        title="Balaio (marketplace)",
+        needs=("pay",),
+        urls=(
+            ("Storefront", "http://localhost:8423"),
+            ("Seller dashboard", "http://localhost:8423/seller"),
+            ("Catalog API", "http://localhost:8420"),
+            ("Orders API", "http://localhost:8421"),
+            ("Shipping API", "http://localhost:8422"),
+        ),
+        health=(
+            "http://localhost:8420/actuator/health",
+            "http://localhost:8421/actuator/health",
+            "http://localhost:8422/actuator/health",
+        ),
+    ),
+    "assist": Stack(
+        key="assist",
+        repo="prosa",
+        title="Prosa (support assistant)",
+        needs=("pay", "market"),
+        urls=(
+            ("Operator console", "http://127.0.0.1:8611/console/"),
+            ("Agent API", "http://127.0.0.1:8611"),
+            ("Knowledge API", "http://127.0.0.1:8610"),
+        ),
+        health=(
+            "http://127.0.0.1:8610/health",
+            "http://127.0.0.1:8611/health",
+        ),
+        jobs=("ingest",),
+    ),
+}
+
+
+class UnknownShowcase(ValueError):
+    def __init__(self, name: str):
+        super().__init__(f"unknown showcase '{name}'; choose pay, market, assist or all")
+
+
+def resolve(names: list[str]) -> list[Stack]:
+    """The named showcases plus what they need, dependencies first, each once."""
+    wanted = list(STACKS) if "all" in names else names
+    ordered: list[Stack] = []
+
+    def visit(name: str) -> None:
+        if name not in STACKS:
+            raise UnknownShowcase(name)
+        stack = STACKS[name]
+        for dependency in stack.needs:
+            visit(dependency)
+        if stack not in ordered:
+            ordered.append(stack)
+
+    for name in wanted:
+        visit(name)
+    return ordered
