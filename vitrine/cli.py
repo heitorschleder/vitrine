@@ -32,9 +32,9 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="./demo", description="Run the Vintém, Balaio and Prosa showcases.")
     commands = parser.add_subparsers(dest="command", required=True)
     names = {"nargs": "*", "default": ["all"], "metavar": "pay|market|assist|all"}
-    commands.add_parser(
-        "up", help="start the showcases (and what they need), wire and seed them"
-    ).add_argument("names", **names)
+    up = commands.add_parser("up", help="start the showcases (and what they need), wire and seed them")
+    up.add_argument("names", **names)
+    up.add_argument("--build", action="store_true", help="rebuild the images first (after pulling new code)")
     down = commands.add_parser("down", help="stop the showcases, last started first")
     down.add_argument("names", **names)
     down.add_argument("--volumes", action="store_true", help="also delete their data")
@@ -87,7 +87,7 @@ def main(
             return _seed(
                 [s for s in stacks if s.key in args.names or "all" in args.names], seeders, state, out
             )
-        return _up(stacks, compose, root, state, ensure, seeders, wait, environ, ollama_up, out)
+        return _up(stacks, args.build, compose, root, state, ensure, seeders, wait, environ, ollama_up, out)
     except ValueError as error:
         out(str(error))
         return 2
@@ -96,7 +96,7 @@ def main(
         return 2
 
 
-def _up(stacks, compose, root, state, ensure, seeders, wait, environ, ollama_up, out) -> int:
+def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, ollama_up, out) -> int:
     checkouts = find_checkouts(root, stacks)
     for stack in stacks:
         out(f"Starting {stack.title} from {checkouts[stack.key]}")
@@ -106,7 +106,7 @@ def _up(stacks, compose, root, state, ensure, seeders, wait, environ, ollama_up,
             env = stack_env(stack.key, state, environ, ollama_up)
             if "OLLAMA_URL" in env:
                 out("Using the Ollama running on this machine (set OLLAMA_URL to choose another)")
-            compose.up(checkouts[stack.key], env)
+            compose.up(checkouts[stack.key], env, build=build, jobs=stack.jobs)
         except (ComposeError, WiringError, Unreachable) as error:
             out(f"{stack.title} did not start: {error}")
             return 1

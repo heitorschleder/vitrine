@@ -12,29 +12,40 @@ class ComposeTest(unittest.TestCase):
         self.compose = Compose(self.runner)
         self.checkout = Path("/work/vintem")
 
+    BASE = ["docker", "compose", "--project-directory", "/work/vintem", "-f", "/work/vintem/compose.yaml"]
+
     def test_up_argv(self):
+        # No --build by default: with it, compose recreates every built container even when nothing changed.
         self.compose.up(self.checkout, {"A": "1"})
         argv, env = self.runner.calls[0]
-        self.assertEqual(
-            argv,
-            [
-                "docker",
-                "compose",
-                "--project-directory",
-                "/work/vintem",
-                "-f",
-                "/work/vintem/compose.yaml",
-                "up",
-                "-d",
-                "--build",
-                "--wait",
-            ],
-        )
+        self.assertEqual(argv, [*self.BASE, "up", "-d", "--wait"])
         self.assertEqual(env, {"A": "1"})
 
-    def test_up_with_services_appends_names(self):
-        self.compose.up(self.checkout, {}, services=["orders"])
-        self.assertEqual(self.runner.calls[0][0][-1], "orders")
+    def test_up_with_build(self):
+        self.compose.up(self.checkout, {}, build=True)
+        self.assertEqual(self.runner.calls[0][0], [*self.BASE, "up", "-d", "--build", "--wait"])
+
+    def test_jobs_run_after_the_services_and_their_exit_code_counts(self):
+        listed: list[list[str]] = []
+
+        def lister(argv: list[str], env: dict[str, str] | None) -> str:
+            listed.append(argv)
+            return "postgres\ningest\nagent\n"
+
+        compose = Compose(self.runner, lister)
+        compose.up(self.checkout, {"A": "1"}, jobs=("ingest",))
+        self.assertEqual(listed, [[*self.BASE, "config", "--services"]])
+        self.assertEqual(self.runner.calls[0][0], [*self.BASE, "up", "-d", "--wait", "postgres", "agent"])
+        self.assertEqual(
+            self.runner.calls[1][0], [*self.BASE, "up", "--no-deps", "--exit-code-from", "ingest", "ingest"]
+        )
+        self.assertEqual(self.runner.calls[1][1], {"A": "1"})
+
+    def test_failed_job_raises(self):
+        runner = RecordingRunner(fail_on="--exit-code-from", code=3)
+        compose = Compose(runner, lambda argv, env: "agent\ningest\n")
+        with self.assertRaisesRegex(ComposeError, r"ingest failed in vintem \(exit 3\)"):
+            compose.up(self.checkout, {}, jobs=("ingest",))
 
     def test_down_with_volumes(self):
         self.compose.down(self.checkout, volumes=True)

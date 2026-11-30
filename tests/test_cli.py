@@ -40,7 +40,7 @@ class CliTest(unittest.TestCase):
     def run_cli(self, *argv, runner=None):
         return main(
             list(argv),
-            compose=Compose(runner or self.runner),
+            compose=Compose(runner or self.runner, lambda argv, env: "postgres\ningest\nagent\n"),
             root=self.root,
             state_path=self.state_path,
             ensure=self.ensure,
@@ -65,11 +65,18 @@ class CliTest(unittest.TestCase):
         self.run_cli("up")
         self.run_cli("up")
         self.assertEqual(self.seeded, ["pay", "market"])
-        self.assertEqual(self.compose_repos(), ["vintem", "balaio", "prosa"] * 2)
+        # Prosa twice per run: its services, then its ingest job.
+        self.assertEqual(self.compose_repos(), ["vintem", "balaio", "prosa", "prosa"] * 2)
         state = State(self.state_path)
         state.load()
         self.assertEqual(state.data["seeded"], ["pay", "market"])
         self.assertTrue(any("order-1" in line for line in self.output))
+
+    def test_up_build_flag_passes_through(self):
+        self.assertEqual(self.run_cli("up", "pay", "--build"), 0)
+        self.assertIn("--build", self.runner.calls[0][0])
+        self.run_cli("up", "pay")
+        self.assertNotIn("--build", self.runner.calls[1][0])
 
     def test_compose_failure_stops_before_seed(self):
         runner = RecordingRunner(fail_on="balaio")

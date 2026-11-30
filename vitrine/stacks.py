@@ -13,6 +13,8 @@ class Stack:
     needs: tuple[str, ...]
     urls: tuple[tuple[str, str], ...]
     health: tuple[str, ...]
+    # One-shot services nothing depends on; they run to completion after the others are healthy.
+    jobs: tuple[str, ...] = ()
 
 
 STACKS: dict[str, Stack] = {
@@ -65,6 +67,7 @@ STACKS: dict[str, Stack] = {
             "http://127.0.0.1:8610/health",
             "http://127.0.0.1:8611/health",
         ),
+        jobs=("ingest",),
     ),
 }
 
