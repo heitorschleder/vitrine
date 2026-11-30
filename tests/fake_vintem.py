@@ -46,7 +46,11 @@ class FakeVintem:
                 if not self._authorized():
                     return
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                endpoint = {"id": str(uuid.uuid4()), "url": body["url"], "secret": "whsec_" + uuid.uuid4().hex}
+                endpoint = {
+                    "id": str(uuid.uuid4()),
+                    "url": body["url"],
+                    "secret": "whsec_" + uuid.uuid4().hex,
+                }
                 fake.endpoints.append(endpoint)
                 self._reply(201, endpoint)
 

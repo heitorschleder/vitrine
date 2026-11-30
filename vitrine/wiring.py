@@ -22,7 +22,7 @@ def _check(status: int, body: object, what: str) -> None:
 
 
 def ensure_webhook(payments_url: str, state: State) -> str:
-    """Returns the whsec_ secret of Balaio's endpoint, creating the endpoint when Vintém does not have ours."""
+    """Returns the whsec_ secret of Balaio's endpoint; creates the endpoint when Vintém lacks ours."""
     status, body = call("GET", f"{payments_url}/webhook-endpoints", headers=AUTH)
     _check(status, body, "GET /webhook-endpoints")
     endpoints = body["data"] if isinstance(body, dict) else body

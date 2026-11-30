@@ -29,7 +29,14 @@ class Compose:
         self._compose(checkout, "down", ["down", "-v"] if volumes else ["down"], None)
 
     def _compose(self, checkout: Path, verb: str, args: list[str], env: dict[str, str] | None) -> None:
-        argv = ["docker", "compose", "--project-directory", str(checkout), "-f", str(checkout / "compose.yaml")]
+        argv = [
+            "docker",
+            "compose",
+            "--project-directory",
+            str(checkout),
+            "-f",
+            str(checkout / "compose.yaml"),
+        ]
         code = self._run([*argv, *args], env)
         if code != 0:
             raise ComposeError(f"docker compose {verb} failed in {checkout.name} (exit {code})")

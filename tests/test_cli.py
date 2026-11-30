@@ -1,0 +1,124 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from tests.fakes import RecordingRunner
+from vitrine.cli import main
+from vitrine.compose import Compose
+from vitrine.state import State
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for repo in ("vintem", "balaio", "prosa"):
+            (self.root / repo).mkdir()
+            (self.root / repo / "compose.yaml").write_text("services: {}\n")
+        self.state_path = self.root / "state" / "state.json"
+        self.runner = RecordingRunner()
+        self.seeded: list[str] = []
+        self.ensured = 0
+        self.output: list[str] = []
+
+    def ensure(self, payments_url, state):
+        self.ensured += 1
+        state.data["webhook"] = {"id": "e1", "secret": "whsec_test"}
+        state.save()
+        return "whsec_test"
+
+    def seeder(self, key):
+        def seed(state):
+            self.seeded.append(key)
+            if key == "market":
+                state.data["sample_order"] = "order-1"
+            return [f"seeded {key}"]
+
+        return seed
+
+    def run_cli(self, *argv, runner=None):
+        return main(
+            list(argv),
+            compose=Compose(runner or self.runner),
+            root=self.root,
+            state_path=self.state_path,
+            ensure=self.ensure,
+            seeders={"pay": self.seeder("pay"), "market": self.seeder("market")},
+            wait=lambda urls, timeout_s: [],
+            environ={},
+            ollama_up=lambda: False,
+            out=self.output.append,
+        )
+
+    def compose_repos(self, runner=None):
+        return [Path(argv[3]).name for argv, _ in (runner or self.runner).calls]
+
+    def test_up_market_runs_pay_then_market_with_secret(self):
+        self.assertEqual(self.run_cli("up", "market"), 0)
+        self.assertEqual(self.compose_repos(), ["vintem", "balaio"])
+        self.assertEqual(self.runner.calls[1][1], {"VINTEM_WEBHOOK_SECRET": "whsec_test"})
+        self.assertEqual(self.seeded, ["pay", "market"])
+        self.assertTrue(any("http://localhost:8423" in line for line in self.output))
+
+    def test_up_twice_seeds_once(self):
+        self.run_cli("up")
+        self.run_cli("up")
+        self.assertEqual(self.seeded, ["pay", "market"])
+        self.assertEqual(self.compose_repos(), ["vintem", "balaio", "prosa"] * 2)
+        state = State(self.state_path)
+        state.load()
+        self.assertEqual(state.data["seeded"], ["pay", "market"])
+        self.assertTrue(any("order-1" in line for line in self.output))
+
+    def test_compose_failure_stops_before_seed(self):
+        runner = RecordingRunner(fail_on="balaio")
+        self.assertEqual(self.run_cli("up", "all", runner=runner), 1)
+        self.assertEqual(self.compose_repos(runner), ["vintem", "balaio"])
+        self.assertEqual(self.seeded, [])
+        self.assertTrue(any("balaio" in line for line in self.output))
+
+    def test_unhealthy_after_up_exits_1_without_seed(self):
+        code = main(
+            ["up", "pay"],
+            compose=Compose(self.runner),
+            root=self.root,
+            state_path=self.state_path,
+            ensure=self.ensure,
+            seeders={"pay": self.seeder("pay")},
+            wait=lambda urls, timeout_s: urls[:1],
+            environ={},
+            ollama_up=lambda: False,
+            out=self.output.append,
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(self.seeded, [])
+
+    def test_down_runs_in_reverse_with_volumes_and_forgets_state(self):
+        self.run_cli("up")
+        self.runner.calls.clear()
+        self.assertEqual(self.run_cli("down", "--volumes"), 0)
+        self.assertEqual(self.compose_repos(), ["prosa", "balaio", "vintem"])
+        self.assertTrue(all(argv[-1] == "-v" for argv, _ in self.runner.calls))
+        state = State(self.state_path)
+        state.load()
+        self.assertEqual(state.data, {})
+
+    def test_down_named_only_stops_that_one(self):
+        self.assertEqual(self.run_cli("down", "market"), 0)
+        self.assertEqual(self.compose_repos(), ["balaio"])
+
+    def test_seed_forces_a_new_run(self):
+        self.run_cli("up", "pay")
+        self.assertEqual(self.run_cli("seed", "pay"), 0)
+        self.assertEqual(self.seeded, ["pay", "pay"])
+
+    def test_unknown_showcase_exit_2(self):
+        self.assertEqual(self.run_cli("up", "shop"), 2)
+        self.assertEqual(self.runner.calls, [])
+
+    def test_missing_checkout_exit_2(self):
+        (self.root / "prosa" / "compose.yaml").unlink()
+        self.assertEqual(self.run_cli("up"), 2)
+        self.assertEqual(self.runner.calls, [])
+        self.assertTrue(any("./demo clone" in line for line in self.output))

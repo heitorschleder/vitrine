@@ -39,12 +39,16 @@ class WiringTest(unittest.TestCase):
     def test_recreates_when_state_endpoint_missing(self):
         old = ensure_webhook(self.vintem.url, self.state)
         # Vintém's volume was reset: our endpoint is gone, and an earlier run left one we have no secret for.
-        self.vintem.endpoints = [{"id": "stale", "url": WEBHOOK_URL, "secret": "whsec_lost"},
-                                 {"id": "other", "url": "http://host.docker.internal:9000/hooks", "secret": "x"}]
+        self.vintem.endpoints = [
+            {"id": "stale", "url": WEBHOOK_URL, "secret": "whsec_lost"},
+            {"id": "other", "url": "http://host.docker.internal:9000/hooks", "secret": "x"},
+        ]
         new = ensure_webhook(self.vintem.url, self.state)
         self.assertNotEqual(old, new)
-        self.assertEqual(sorted(e["url"] for e in self.vintem.endpoints),
-                         sorted(["http://host.docker.internal:9000/hooks", WEBHOOK_URL]))
+        self.assertEqual(
+            sorted(e["url"] for e in self.vintem.endpoints),
+            sorted(["http://host.docker.internal:9000/hooks", WEBHOOK_URL]),
+        )
         self.assertIn(("DELETE", "/webhook-endpoints/stale"), self.vintem.requests)
         self.assertNotIn(("DELETE", "/webhook-endpoints/other"), self.vintem.requests)
 

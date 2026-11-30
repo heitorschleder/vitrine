@@ -24,7 +24,7 @@ def call(
     body: object | None = None,
     timeout: float = 10,
 ) -> tuple[int, Any]:
-    """Sends the request and returns (status, parsed JSON or None). Error statuses are returned, not raised."""
+    """Returns (status, parsed JSON or None). Error statuses are returned, not raised."""
     data = None if body is None else json.dumps(body).encode()
     request = urllib.request.Request(url, data=data, method=method, headers=dict(headers or {}))
     if data is not None:
@@ -52,14 +52,14 @@ def wait_healthy(urls: list[str], timeout_s: float, sleep: Callable[[float], Non
     """Polls each URL once a second until all answer 2xx or the time is up; returns those still down."""
     down = list(urls)
     for _ in range(max(1, int(timeout_s))):
-        down = [url for url in down if not _is_up(url)]
+        down = [url for url in down if not is_up(url)]
         if not down:
             return []
         sleep(1.0)
     return down
 
 
-def _is_up(url: str) -> bool:
+def is_up(url: str) -> bool:
     try:
         status, _ = call("GET", url, timeout=2)
     except Unreachable:

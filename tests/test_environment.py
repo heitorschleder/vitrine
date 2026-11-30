@@ -14,7 +14,9 @@ class EnvironmentTest(unittest.TestCase):
         self.state.data["webhook"] = {"id": "e1", "secret": "whsec_abc"}
 
     def test_market_gets_secret(self):
-        self.assertEqual(stack_env("market", self.state, {}, lambda: True), {"VINTEM_WEBHOOK_SECRET": "whsec_abc"})
+        self.assertEqual(
+            stack_env("market", self.state, {}, lambda: True), {"VINTEM_WEBHOOK_SECRET": "whsec_abc"}
+        )
 
     def test_pay_gets_nothing(self):
         self.assertEqual(stack_env("pay", self.state, {}, lambda: True), {})

@@ -14,7 +14,8 @@ GITHUB = "https://github.com/heitorschleder"
 class MissingCheckout(RuntimeError):
     def __init__(self, repo: str, root: Path):
         super().__init__(
-            f"{repo} not found in {root}. Run ./demo clone, or set VITRINE_CHECKOUTS to the folder that holds it."
+            f"{repo} not found in {root}. "
+            "Run ./demo clone, or set VITRINE_CHECKOUTS to the folder that holds it."
         )
 
 

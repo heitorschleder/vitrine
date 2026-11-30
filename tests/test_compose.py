@@ -17,8 +17,18 @@ class ComposeTest(unittest.TestCase):
         argv, env = self.runner.calls[0]
         self.assertEqual(
             argv,
-            ["docker", "compose", "--project-directory", "/work/vintem", "-f", "/work/vintem/compose.yaml",
-             "up", "-d", "--build", "--wait"],
+            [
+                "docker",
+                "compose",
+                "--project-directory",
+                "/work/vintem",
+                "-f",
+                "/work/vintem/compose.yaml",
+                "up",
+                "-d",
+                "--build",
+                "--wait",
+            ],
         )
         self.assertEqual(env, {"A": "1"})
 
