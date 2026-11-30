@@ -27,3 +27,8 @@ coverage/
 # React Native / Expo
 .expo/
 ios/Pods/
+
+# Python / demo state
+__pycache__/
+.vitrine/
+.ruff_cache/
