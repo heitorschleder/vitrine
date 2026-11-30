@@ -20,6 +20,7 @@ PAYMENTS = "http://localhost:8411"
 ORDERS = "http://localhost:8421"
 SHIPPING = "http://localhost:8422"
 COURIER_AUTH = {"Authorization": "Bearer ck_test_SampleCourierJoaoSandbox00000001"}
+CARD_ORDER_UNITS = 2
 COFFEE = "00000000-0000-4000-b200-000000000002"
 CARD_OK = {
     "number": "4111111111111111",
@@ -171,8 +172,13 @@ def _pix_txid(call: Call, copy_paste: str) -> str:
     raise SeedError("the Pix charge Balaio created is not among Vintém's latest 20 payments")
 
 
-def _claim_shipment(call: Call, order_id: str, sleep: Callable[[float], None]) -> dict:
-    """Claims this order's package. The available list hides tracking codes, so claim, compare, release."""
+def _claim_shipment(call: Call, order_id: str, item_count: int, sleep: Callable[[float], None]) -> dict:
+    """Claims this order's package as the sample courier.
+
+    The available list hides tracking codes, so the only proof is claiming. Every claim or release is a
+    tracking event on that shipment, so try only packages shaped like ours (seller, district, item count),
+    newest first: ours was created a moment ago, and the list is oldest first.
+    """
     shipments = _poll(
         lambda: _expect(call("GET", f"{SHIPPING}/orders/{order_id}/shipments"), "shipments", 200),
         bool,
@@ -186,8 +192,12 @@ def _claim_shipment(call: Call, order_id: str, sleep: Callable[[float], None]) -
         "available shipments",
         200,
     )
-    for candidate in available:
-        if candidate["sellerName"] != ours["sellerName"]:
+    for candidate in reversed(available):
+        if (candidate.get("sellerName"), candidate.get("district"), candidate.get("itemCount")) != (
+            ours["sellerName"],
+            ADDRESS["district"],
+            item_count,
+        ):
             continue
         claimed = _expect(
             call("POST", f"{SHIPPING}/courier/shipments/{candidate['id']}/claim", headers=COURIER_AUTH),
@@ -195,14 +205,15 @@ def _claim_shipment(call: Call, order_id: str, sleep: Callable[[float], None]) -
             200,
             409,
         )
-        if claimed.get("trackingCode") == ours["trackingCode"]:
+        if not isinstance(claimed, dict) or "trackingCode" not in claimed:
+            continue  # another courier won it
+        if claimed["trackingCode"] == ours["trackingCode"]:
             return claimed
-        if "trackingCode" in claimed:
-            _expect(
-                call("POST", f"{SHIPPING}/courier/shipments/{candidate['id']}/release", headers=COURIER_AUTH),
-                "release",
-                200,
-            )
+        _expect(
+            call("POST", f"{SHIPPING}/courier/shipments/{candidate['id']}/release", headers=COURIER_AUTH),
+            "release",
+            200,
+        )
     raise SeedError(f"shipment {ours['trackingCode']} is not available to the sample courier")
 
 
@@ -213,7 +224,7 @@ def seed_market(
     run_id: str | None = None,
 ) -> list[str]:
     run = run_id or _run_id()
-    card_order = _checkout(call, 2)
+    card_order = _checkout(call, CARD_ORDER_UNITS)
     paid = _expect(
         call(
             "POST",
@@ -250,7 +261,7 @@ def seed_market(
     )
     confirmed_in = time.monotonic() - started
 
-    shipment = _claim_shipment(call, card_order["id"], sleep)
+    shipment = _claim_shipment(call, card_order["id"], CARD_ORDER_UNITS, sleep)
     _expect(
         call("POST", f"{SHIPPING}/courier/shipments/{shipment['id']}/pickup", headers=COURIER_AUTH),
         "pickup",

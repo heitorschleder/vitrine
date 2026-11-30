@@ -9,13 +9,32 @@ from pathlib import Path
 from typing import Any
 
 
+class StateError(RuntimeError):
+    pass
+
+
 class State:
     def __init__(self, path: Path):
         self.path = path
         self.data: dict[str, Any] = {}
 
     def load(self) -> None:
-        self.data = json.loads(self.path.read_text()) if self.path.exists() else {}
+        if not self.path.exists():
+            self.data = {}
+            return
+        try:
+            data = json.loads(self.path.read_text())
+        except ValueError as error:
+            raise StateError(self._broken(f"is not valid JSON ({error})")) from error
+        if not isinstance(data, dict):
+            raise StateError(self._broken("does not hold a JSON object"))
+        self.data = data
+
+    def _broken(self, problem: str) -> str:
+        return (
+            f"{self.path} {problem}. Delete it to start over: the next ./demo up registers a new "
+            "webhook endpoint and creates the sample activity again."
+        )
 
     def save(self) -> None:
         # The file holds a webhook signing secret: owner-only, and replaced atomically.

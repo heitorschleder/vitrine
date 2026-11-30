@@ -30,6 +30,11 @@ def ensure_webhook(payments_url: str, state: State) -> str:
     if known and any(endpoint["id"] == known["id"] for endpoint in endpoints):
         return known["secret"]
 
+    if known:
+        # Our endpoint is gone, so Vintém lost its data (a reset outside ./demo): its sample activity too.
+        seeded = state.data.get("seeded", [])
+        if "pay" in seeded:
+            seeded.remove("pay")
     # Vintém shows a secret only once, so an endpoint we have no secret for is useless: replace it.
     for endpoint in endpoints:
         if endpoint["url"] == WEBHOOK_URL:

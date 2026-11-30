@@ -49,6 +49,7 @@ class CliTest(unittest.TestCase):
             environ={},
             ollama_up=lambda: False,
             out=self.output.append,
+            runner=runner or self.runner,
         )
 
     def compose_repos(self, runner=None):
@@ -110,6 +111,34 @@ class CliTest(unittest.TestCase):
         state = State(self.state_path)
         state.load()
         self.assertEqual(state.data, {})
+
+    def test_down_volumes_saves_what_was_wiped_before_a_failure(self):
+        self.run_cli("up")
+        runner = RecordingRunner(fail_on="vintem")
+        self.assertEqual(self.run_cli("down", "--volumes", runner=runner), 1)
+        state = State(self.state_path)
+        state.load()
+        # Prosa and Balaio were wiped, Vintém was not.
+        self.assertEqual(state.data["seeded"], ["pay"])
+        self.assertNotIn("sample_order", state.data)
+        self.assertIn("webhook", state.data)
+
+    def test_corrupt_state_file_is_reported(self):
+        self.state_path.parent.mkdir(parents=True)
+        self.state_path.write_text("{not json")
+        self.assertEqual(self.run_cli("status"), 1)
+        self.assertTrue(any("state.json" in line and "delete it" in line.lower() for line in self.output))
+
+    def test_clone_failure_is_reported(self):
+        (self.root / "prosa" / "compose.yaml").unlink()
+        runner = RecordingRunner(fail_on="git", code=128)
+        self.assertEqual(self.run_cli("clone", runner=runner), 1)
+        self.assertTrue(any("git clone of prosa failed" in line for line in self.output))
+
+    def test_seed_all_skips_showcases_without_sample_activity(self):
+        self.assertEqual(self.run_cli("seed"), 0)
+        self.assertEqual(self.seeded, ["pay", "market"])
+        self.assertFalse(any("no sample activity" in line for line in self.output))
 
     def test_down_named_only_stops_that_one(self):
         self.assertEqual(self.run_cli("down", "market"), 0)

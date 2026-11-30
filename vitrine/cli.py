@@ -7,13 +7,13 @@ import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from vitrine.checkouts import MissingCheckout, clone_missing, default_root, find_checkouts
-from vitrine.compose import Compose, ComposeError, default_runner
+from vitrine.checkouts import CloneError, MissingCheckout, clone_missing, default_root, find_checkouts
+from vitrine.compose import Compose, ComposeError, Runner, default_runner
 from vitrine.environment import host_ollama_up, stack_env
 from vitrine.http import Unreachable, is_up, wait_healthy
 from vitrine.seed import SeedError, seed_market, seed_pay
-from vitrine.stacks import STACKS, Stack, resolve
-from vitrine.state import State
+from vitrine.stacks import STACKS, Stack, UnknownShowcase, resolve
+from vitrine.state import State, StateError
 from vitrine.wiring import WiringError, ensure_webhook
 
 PAYMENTS = "http://localhost:8411"
@@ -61,21 +61,26 @@ def main(
     environ: Mapping[str, str] | None = None,
     ollama_up: Callable[[], bool] = host_ollama_up,
     out: Callable[[str], None] = _say,
+    runner: Runner = default_runner,
 ) -> int:
     try:
         args = _parser().parse_args(argv)
     except SystemExit as exit_:
         return 0 if exit_.code == 0 else 2
-    compose = compose or Compose(default_runner)
+    compose = compose or Compose(runner)
     root = root or default_root()
     state = State(state_path or Path(__file__).resolve().parent.parent / ".vitrine" / "state.json")
-    state.load()
+    try:
+        state.load()
+    except StateError as error:
+        out(str(error))
+        return 1
     seeders = seeders if seeders is not None else {"pay": seed_pay, "market": seed_market}
     environ = os.environ if environ is None else environ
 
     try:
         if args.command == "clone":
-            cloned = clone_missing(root, list(STACKS.values()), default_runner)
+            cloned = clone_missing(root, list(STACKS.values()), runner)
             out(
                 f"Cloned {', '.join(cloned)} into {root}"
                 if cloned
@@ -89,16 +94,17 @@ def main(
             return _down(args.names, args.volumes, compose, root, state, out)
         stacks = resolve(args.names)
         if args.command == "seed":
-            return _seed(
-                [s for s in stacks if s.key in args.names or "all" in args.names], seeders, state, out
-            )
+            if "all" in args.names:
+                # The default: every showcase that has sample activity (Prosa has none).
+                return _seed([s for s in stacks if s.key in seeders], seeders, state, out)
+            return _seed([s for s in stacks if s.key in args.names], seeders, state, out)
         return _up(stacks, args.build, compose, root, state, ensure, seeders, wait, environ, ollama_up, out)
-    except ValueError as error:
+    except (UnknownShowcase, MissingCheckout) as error:
         out(str(error))
         return 2
-    except MissingCheckout as error:
+    except CloneError as error:
         out(str(error))
-        return 2
+        return 1
 
 
 def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, ollama_up, out) -> int:
@@ -114,6 +120,9 @@ def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, oll
             compose.up(checkouts[stack.key], env, build=build, jobs=stack.jobs)
         except (ComposeError, WiringError, Unreachable) as error:
             out(f"{stack.title} did not start: {error}")
+            return 1
+        except (KeyError, TypeError) as error:
+            out(f"{stack.title} did not start: unexpected answer from Vintém's webhook API ({error!r})")
             return 1
 
     down = wait([url for stack in stacks for url in stack.health], timeout_s=HEALTH_TIMEOUT_S)
@@ -142,6 +151,9 @@ def _seed(stacks: list[Stack], seeders, state: State, out) -> int:
                 out(line)
         except (SeedError, Unreachable) as error:
             out(f"Sample activity for {stack.title} failed: {error}")
+            return 1
+        except (KeyError, TypeError, IndexError) as error:
+            out(f"Sample activity for {stack.title} failed: unexpected answer ({error!r})")
             return 1
         seeded = state.data.setdefault("seeded", [])
         if stack.key not in seeded:
@@ -172,16 +184,16 @@ def _down(names: list[str], volumes: bool, compose: Compose, root: Path, state: 
                 state.data.pop("webhook", None)
             if stack.key == "market":
                 state.data.pop("sample_order", None)
-    if volumes:
-        if not state.data.get("seeded"):
-            state.data.pop("seeded", None)
-        state.save()
+            if not state.data.get("seeded"):
+                state.data.pop("seeded", None)
+            # Saved per showcase: if a later one fails to stop, this one's data is still gone.
+            state.save()
     return 0
 
 
 def _known(name: str) -> bool:
     if name not in STACKS:
-        raise ValueError(f"unknown showcase '{name}'; choose pay, market, assist or all")
+        raise UnknownShowcase(name)
     return True
 
 

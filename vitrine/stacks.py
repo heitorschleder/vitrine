@@ -72,6 +72,11 @@ STACKS: dict[str, Stack] = {
 }
 
 
+class UnknownShowcase(ValueError):
+    def __init__(self, name: str):
+        super().__init__(f"unknown showcase '{name}'; choose pay, market, assist or all")
+
+
 def resolve(names: list[str]) -> list[Stack]:
     """The named showcases plus what they need, dependencies first, each once."""
     wanted = list(STACKS) if "all" in names else names
@@ -79,7 +84,7 @@ def resolve(names: list[str]) -> list[Stack]:
 
     def visit(name: str) -> None:
         if name not in STACKS:
-            raise ValueError(f"unknown showcase '{name}'; choose pay, market, assist or all")
+            raise UnknownShowcase(name)
         stack = STACKS[name]
         for dependency in stack.needs:
             visit(dependency)

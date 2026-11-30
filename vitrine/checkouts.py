@@ -19,6 +19,10 @@ class MissingCheckout(RuntimeError):
         )
 
 
+class CloneError(RuntimeError):
+    pass
+
+
 def default_root() -> Path:
     configured = os.environ.get("VITRINE_CHECKOUTS")
     if configured:
@@ -47,6 +51,8 @@ def clone_missing(root: Path, stacks: list[Stack], runner: Runner) -> list[str]:
         if _is_checkout(path):
             continue
         if runner(["git", "clone", f"{GITHUB}/{stack.repo}.git", str(path)], None) != 0:
-            raise RuntimeError(f"git clone of {stack.repo} failed")
+            raise CloneError(
+                f"git clone of {stack.repo} failed; check that you can read {GITHUB}/{stack.repo}"
+            )
         cloned.append(stack.repo)
     return cloned

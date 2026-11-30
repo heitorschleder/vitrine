@@ -36,6 +36,13 @@ class WiringTest(unittest.TestCase):
         self.assertEqual(self.posts(), 1)
         self.assertEqual(len(self.vintem.endpoints), 1)
 
+    def test_lost_endpoint_means_vintem_lost_its_sample_activity(self):
+        ensure_webhook(self.vintem.url, self.state)
+        self.state.data["seeded"] = ["pay", "market"]
+        self.vintem.endpoints = []  # Vintém reset outside ./demo
+        ensure_webhook(self.vintem.url, self.state)
+        self.assertEqual(self.state.data["seeded"], ["market"])
+
     def test_recreates_when_state_endpoint_missing(self):
         old = ensure_webhook(self.vintem.url, self.state)
         # Vintém's volume was reset: our endpoint is gone, and an earlier run left one we have no secret for.
@@ -83,10 +90,17 @@ class HttpTest(unittest.TestCase):
         vintem = FakeVintem()
         self.addCleanup(vintem.close)
         sleeps: list[float] = []
+        now = [0.0]
+
+        def sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            now[0] += seconds
+
         down = wait_healthy(
             [vintem.url + "/actuator/health", vintem.url + "/webhook-endpoints", "http://127.0.0.1:9/health"],
             timeout_s=3,
-            sleep=sleeps.append,
+            sleep=sleep,
+            clock=lambda: now[0],
         )
         # Only a 2xx counts as up: the 401 and the closed port are reported, after 3 one-second waits.
         self.assertEqual(down, [vintem.url + "/webhook-endpoints", "http://127.0.0.1:9/health"])

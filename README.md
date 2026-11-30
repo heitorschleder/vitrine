@@ -67,8 +67,9 @@ registers a new one. Compose then restarts Balaio's orders service with the new 
 - Python 3.11 or newer (the script uses the standard library only).
 - The three repositories cloned next to this one. `./demo clone` clones the missing ones, or point
   `VITRINE_CHECKOUTS` at the folder that holds them.
-- For Prosa: Ollama on the host with `qwen2.5:7b` and `nomic-embed-text`, or patience. Without a host
-  Ollama, Prosa's compose pulls both models into Docker the first time (about 5 GB).
+- For Prosa: Ollama on the host with `qwen2.5:7b` and `nomic-embed-text`, or patience. Prosa's compose
+  pulls both models (about 5 GB) the first time, into the host's Ollama when it is the one in use, into
+  Docker otherwise.
 
 The first `./demo up` builds every image and takes several minutes. Later runs take seconds.
 
@@ -114,6 +115,11 @@ These are sandbox values for a local stack, documented in each showcase's README
   `PAYMENTS_PORT`). The demo checks the defaults, so change them only when running a showcase alone.
 - **`docker compose up failed in prosa`.** Run `docker compose logs` in the `prosa` checkout. On the first
   run it is usually the model download.
+- **A dashboard is empty after a reset.** If you deleted a showcase's data outside `./demo` (for example
+  `docker compose down -v` in its checkout), run `./demo seed pay` or `./demo seed market`. When Vintém's
+  data is gone, the next `./demo up` notices on its own and seeds Vintém again.
+- **`.vitrine/state.json` is broken.** Delete it. The next `./demo up` registers a new webhook endpoint
+  and creates the sample activity again.
 - **Prosa answers slowly.** Ollama in Docker on a Mac runs on the CPU. Start Ollama on the host, then
   `./demo up assist`.
 

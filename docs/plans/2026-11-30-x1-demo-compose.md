@@ -79,7 +79,9 @@
 
 ### Task 5: Seed scenario and CLI
 
-**Files:** Create `vitrine/seed.py`, `vitrine/cli.py`, `tests/test_cli.py`.
+**Files:** Create `vitrine/seed.py`, `vitrine/cli.py`, `tests/test_cli.py`, `tests/test_seed.py` (route-table fake `call`: claim loop, Pix txid lookup, poll timeout).
+
+> As built: `up` builds only with `--build` (compose's `--build` recreates every built container), Prosa's `ingest` runs after `--wait` with `--exit-code-from`, the seeders take `state` first, and the claim loop tries only shipments shaped like ours, newest first. Checkout and state tests live in `tests/test_compose.py` and `tests/test_wiring.py`.
 
 **Interfaces:**
 - `seed_pay(call=http.call, run_id: str) -> list[str]` (lines to print): with `SAMPLE_KEY`, card R$ 120,00 `4111111111111111` "Sample order 2001 (sample)" → capture → refund R$ 20,00; Pix R$ 45,90 "Sample order 2002 (sample)" → `POST /sandbox/pix/{txid}/pay`; card R$ 89,90 with `4000000000070005` (declined). Idempotency keys `vitrine-{run_id}-<step>`.
@@ -91,7 +93,7 @@
 
 ### Task 6: Live run, docs, CI
 
-**Files:** `README.md`, `docs/adr/0001-orchestrate-separate-compose-projects.md`, `.github/workflows/ci.yml` (Python 3.11 + 3.13: `ruff check`, `ruff format --check`, `python -m unittest discover -s tests`), `docs/plans/2026-11-30-x1-demo-compose.md` (copy of this plan).
+**Files:** `README.md`, `docs/adr/0001-separate-compose-projects.md`, `.github/workflows/ci.yml` (Python 3.11 + 3.13: `ruff check`, `ruff format --check`, `python -m unittest discover -s tests`), `docs/plans/2026-11-30-x1-demo-compose.md` (copy of this plan).
 
 - [ ] Step 1: live: `./demo up all` from a clean state on this machine; record timings; `./demo up all` again (no new endpoint, "already seeded"); `./demo status`; open Vintém dashboard and Balaio seller dashboard with Playwright at 390 and 1440 px to confirm the seeded data shows; `./demo down`.
 - [ ] Step 2: README: what it starts, requirements (Docker, ~10 GB RAM for all three, Python 3.11+, the three checkouts), commands, URL table, sample keys, what the seed creates, how to reset, troubleshooting (ports, Ollama on CPU). ADR 0001 records the merged-compose rejection and host.docker.internal wiring.

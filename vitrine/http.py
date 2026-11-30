@@ -48,15 +48,20 @@ def _parse(raw: bytes) -> Any:
         return raw.decode(errors="replace")
 
 
-def wait_healthy(urls: list[str], timeout_s: float, sleep: Callable[[float], None] = time.sleep) -> list[str]:
-    """Polls each URL once a second until all answer 2xx or the time is up; returns those still down."""
+def wait_healthy(
+    urls: list[str],
+    timeout_s: float,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[str]:
+    """Polls the URLs about once a second until all answer 2xx or the time is up; returns those still down."""
+    deadline = clock() + timeout_s
     down = list(urls)
-    for _ in range(max(1, int(timeout_s))):
+    while True:
         down = [url for url in down if not is_up(url)]
-        if not down:
-            return []
+        if not down or clock() >= deadline:
+            return down
         sleep(1.0)
-    return down
 
 
 def is_up(url: str) -> bool:
