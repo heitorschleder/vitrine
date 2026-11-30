@@ -28,6 +28,11 @@ SAMPLE_CREDENTIALS = {
 }
 
 
+def _say(line: str) -> None:
+    # Flushed, so lines stay in order with docker compose's output when redirected to a file.
+    print(line, flush=True)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="./demo", description="Run the Vintém, Balaio and Prosa showcases.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -55,7 +60,7 @@ def main(
     wait: Callable[..., list[str]] = wait_healthy,
     environ: Mapping[str, str] | None = None,
     ollama_up: Callable[[], bool] = host_ollama_up,
-    out: Callable[[str], None] = print,
+    out: Callable[[str], None] = _say,
 ) -> int:
     try:
         args = _parser().parse_args(argv)
