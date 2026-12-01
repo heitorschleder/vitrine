@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vitrine.environment import HOST_OLLAMA, stack_env
+from vitrine.environment import HOST_OLLAMA, PROSA_WIDGET, stack_env
 from vitrine.state import State
 
 
@@ -37,3 +37,17 @@ class EnvironmentTest(unittest.TestCase):
 
         self.assertEqual(stack_env("assist", self.state, {"OLLAMA_URL": "http://gpu-box:11434"}, probe), {})
         self.assertEqual(probed, [])
+
+    def test_market_gets_the_prosa_widget_when_prosa_starts_too(self):
+        env = stack_env("market", self.state, {}, lambda: True, starting=("pay", "market", "assist"))
+        self.assertEqual(env, {"VINTEM_WEBHOOK_SECRET": "whsec_abc", "PROSA_WIDGET_URL": PROSA_WIDGET})
+        self.assertEqual(PROSA_WIDGET, "http://127.0.0.1:8611/widget/widget.js")
+
+    def test_market_alone_has_no_prosa_widget(self):
+        env = stack_env("market", self.state, {}, lambda: True, starting=("pay", "market"))
+        self.assertNotIn("PROSA_WIDGET_URL", env)
+
+    def test_prosa_widget_never_overrides_user_value(self):
+        environ = {"PROSA_WIDGET_URL": "https://support.example.com/widget/widget.js"}
+        env = stack_env("market", self.state, environ, lambda: True, starting=("pay", "market", "assist"))
+        self.assertNotIn("PROSA_WIDGET_URL", env)
