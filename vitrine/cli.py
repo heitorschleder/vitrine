@@ -114,7 +114,7 @@ def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, oll
         try:
             if stack.key == "market":
                 ensure(PAYMENTS, state)
-            env = stack_env(stack.key, state, environ, ollama_up)
+            env = stack_env(stack.key, state, environ, ollama_up, starting=[s.key for s in stacks])
             if "OLLAMA_URL" in env:
                 out("Using the Ollama running on this machine (set OLLAMA_URL to choose another)")
             compose.up(checkouts[stack.key], env, build=build, jobs=stack.jobs)

@@ -50,6 +50,9 @@ merged compose file.
    signing secret Vintém shows once in `.vitrine/state.json` (git-ignored, mode 0600).
 3. `docker compose up -d --wait` in `balaio` with `VINTEM_WEBHOOK_SECRET` set to that secret, so a Pix
    payment confirms the order within about a second instead of waiting for the 5-second reconciler.
+   When Prosa starts in the same run, Balaio also gets `PROSA_WIDGET_URL`
+   (`http://127.0.0.1:8611/widget/widget.js`), so the storefront shows Prosa's "Help" chat. A value you
+   set yourself wins; `./demo up market` alone leaves the storefront without the chat.
 4. `docker compose up -d --wait` in `prosa`, then its `ingest` job to completion. If an Ollama answers on
    `localhost:11434` and you did not set `OLLAMA_URL`, Prosa uses it (Metal GPU on a Mac) instead of the
    Ollama in Docker, which runs on the CPU.

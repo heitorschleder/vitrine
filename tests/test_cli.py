@@ -62,6 +62,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.seeded, ["pay", "market"])
         self.assertTrue(any("http://localhost:8423" in line for line in self.output))
 
+    def test_up_all_gives_balaio_the_prosa_widget(self):
+        self.assertEqual(self.run_cli("up"), 0)
+        balaio_env = next(env for argv, env in self.runner.calls if Path(argv[3]).name == "balaio")
+        self.assertEqual(balaio_env["PROSA_WIDGET_URL"], "http://127.0.0.1:8611/widget/widget.js")
+
     def test_up_twice_seeds_once(self):
         self.run_cli("up")
         self.run_cli("up")

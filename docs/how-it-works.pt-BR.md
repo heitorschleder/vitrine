@@ -17,6 +17,9 @@ manuais: subir na ordem certa, cadastrar o Balaio como endpoint de webhook no Vi
 - `vitrine/wiring.py`: cadastra o webhook uma vez. O Vintém mostra o segredo só na criação, então ele
   fica em `.vitrine/state.json` (permissão 0600). Se o endpoint sumiu (volume apagado), cria outro e
   apaga os antigos com a mesma URL, porque o segredo deles se perdeu.
+- `vitrine/environment.py`: as variáveis que cada vitrine recebe. O Balaio recebe o segredo do webhook
+  e, quando o Prosa sobe junto, `PROSA_WIDGET_URL`, para a loja mostrar o chat de suporte. Um valor
+  definido por você nunca é trocado.
 - `vitrine/seed.py`: dados de exemplo pelas APIs reais (pagamentos, pedidos, entrega com GPS).
 - `vitrine/cli.py`: os comandos `up`, `down`, `status`, `seed`, `clone`.
 
