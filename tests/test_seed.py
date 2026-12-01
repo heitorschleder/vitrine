@@ -1,6 +1,6 @@
 import unittest
 
-from vitrine.seed import SeedError, _claim_shipment, _pix_txid, _poll
+from vitrine.seed import BUYER, SeedError, _checkout, _claim_shipment, _invoice_lines, _pix_txid, _poll
 
 
 class Routes:
@@ -116,3 +116,75 @@ class PollTest(unittest.TestCase):
         self.assertEqual(
             _poll(lambda: next(values), lambda v: v == "CONFIRMED", 2, lambda s: None, "x"), "CONFIRMED"
         )
+
+
+class SampleBuyerTest(unittest.TestCase):
+    def test_sample_buyer_sends_a_cpf(self):
+        bodies: dict[str, object] = {}
+
+        def call(method, url, body=None, **kwargs):
+            bodies[url.rsplit("/", 1)[1]] = body
+            return (201, {"id": "c1"}) if method == "POST" else (200, {})
+
+        _checkout(call, 1)
+        self.assertEqual(BUYER["taxId"], "529.982.247-25")
+        self.assertEqual(bodies["checkout"]["buyer"]["taxId"], "529.982.247-25")
+
+
+AUTHORIZED = {
+    "sellerId": "s1",
+    "sellerName": "Casa Aroma (sample)",
+    "status": "AUTHORIZED",
+    "series": 1,
+    "number": 7,
+    "accessKey": "41261228374651000160550010000000071000000079",
+}
+
+
+class InvoiceLinesTest(unittest.TestCase):
+    def test_seed_reports_the_invoice(self):
+        answers = iter(
+            [
+                (200, {"id": "o1", "status": "CONFIRMED", "invoices": [{**AUTHORIZED, "status": "PENDING"}]}),
+                (
+                    200,
+                    {
+                        "id": "o1",
+                        "status": "CONFIRMED",
+                        "invoices": [
+                            AUTHORIZED,
+                            {
+                                "sellerId": "s2",
+                                "sellerName": "Oficina Norte (sample)",
+                                "status": "SKIPPED",
+                                "reason": "SELLER_NOT_SET_UP",
+                            },
+                        ],
+                    },
+                ),
+            ]
+        )
+        call = Routes({("GET", "/orders/o1"): lambda: next(answers)})
+        self.assertEqual(
+            _invoice_lines(call, "o1", lambda s: None),
+            [
+                "Talão: NF-e 7 authorized for Casa Aroma (sample) (" + AUTHORIZED["accessKey"] + ")",
+                "Talão: invoice for Oficina Norte (sample) skipped: SELLER_NOT_SET_UP",
+            ],
+        )
+        self.assertEqual(len(call.requests), 2)
+
+    def test_seed_tolerates_invoicing_off(self):
+        call = Routes({("GET", "/orders/o1"): (200, {"id": "o1", "status": "CONFIRMED"})})
+        self.assertEqual(_invoice_lines(call, "o1", lambda s: None), [])
+        self.assertEqual(len(call.requests), 1)
+
+    def test_seed_says_the_invoice_is_still_being_issued_after_20_seconds(self):
+        pending = {"id": "o1", "status": "CONFIRMED", "invoices": [{**AUTHORIZED, "status": "PENDING"}]}
+        call = Routes({("GET", "/orders/o1"): (200, pending)})
+        sleeps: list[float] = []
+        self.assertEqual(
+            _invoice_lines(call, "o1", sleeps.append),
+            ["Talão: the invoice for order o1 is still being issued; the order page will show it"],
+        )
+        self.assertEqual(sum(sleeps), 20)

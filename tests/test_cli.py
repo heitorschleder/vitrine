@@ -13,7 +13,7 @@ class CliTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        for repo in ("vintem", "balaio", "prosa"):
+        for repo in ("vintem", "talao", "balaio", "prosa"):
             (self.root / repo).mkdir()
             (self.root / repo / "compose.yaml").write_text("services: {}\n")
         self.state_path = self.root / "state" / "state.json"
@@ -58,6 +58,7 @@ class CliTest(unittest.TestCase):
     def test_up_market_runs_pay_then_market_with_secret(self):
         self.assertEqual(self.run_cli("up", "market"), 0)
         self.assertEqual(self.compose_repos(), ["vintem", "balaio"])
+        # No Talão in this run, so Balaio gets no TALAO_URL.
         self.assertEqual(self.runner.calls[1][1], {"VINTEM_WEBHOOK_SECRET": "whsec_test"})
         self.assertEqual(self.seeded, ["pay", "market"])
         self.assertTrue(any("http://localhost:8423" in line for line in self.output))
@@ -67,12 +68,27 @@ class CliTest(unittest.TestCase):
         balaio_env = next(env for argv, env in self.runner.calls if Path(argv[3]).name == "balaio")
         self.assertEqual(balaio_env["PROSA_WIDGET_URL"], "http://127.0.0.1:8611/widget/widget.js")
 
+    def test_up_all_starts_talao_before_balaio_and_gives_balaio_its_url(self):
+        self.assertEqual(self.run_cli("up"), 0)
+        repos = self.compose_repos()
+        self.assertLess(repos.index("talao"), repos.index("balaio"))
+        balaio_env = next(env for argv, env in self.runner.calls if Path(argv[3]).name == "balaio")
+        self.assertEqual(balaio_env["TALAO_URL"], "http://host.docker.internal:8430")
+        self.assertTrue(any("http://127.0.0.1:8430" in line for line in self.output))
+
+    def test_up_fiscal_alone_starts_only_talao(self):
+        self.assertEqual(self.run_cli("up", "fiscal"), 0)
+        self.assertEqual(self.compose_repos(), ["talao"])
+        self.assertEqual(self.seeded, [])
+        self.assertEqual(self.ensured, 0)
+        self.assertFalse(any("already created" in line for line in self.output))
+
     def test_up_twice_seeds_once(self):
         self.run_cli("up")
         self.run_cli("up")
         self.assertEqual(self.seeded, ["pay", "market"])
         # Prosa twice per run: its services, then its ingest job.
-        self.assertEqual(self.compose_repos(), ["vintem", "balaio", "prosa", "prosa"] * 2)
+        self.assertEqual(self.compose_repos(), ["vintem", "talao", "balaio", "prosa", "prosa"] * 2)
         state = State(self.state_path)
         state.load()
         self.assertEqual(state.data["seeded"], ["pay", "market"])
@@ -87,7 +103,7 @@ class CliTest(unittest.TestCase):
     def test_compose_failure_stops_before_seed(self):
         runner = RecordingRunner(fail_on="balaio")
         self.assertEqual(self.run_cli("up", "all", runner=runner), 1)
-        self.assertEqual(self.compose_repos(runner), ["vintem", "balaio"])
+        self.assertEqual(self.compose_repos(runner), ["vintem", "talao", "balaio"])
         self.assertEqual(self.seeded, [])
         self.assertTrue(any("balaio" in line for line in self.output))
 
@@ -111,7 +127,7 @@ class CliTest(unittest.TestCase):
         self.run_cli("up")
         self.runner.calls.clear()
         self.assertEqual(self.run_cli("down", "--volumes"), 0)
-        self.assertEqual(self.compose_repos(), ["prosa", "balaio", "vintem"])
+        self.assertEqual(self.compose_repos(), ["prosa", "balaio", "talao", "vintem"])
         self.assertTrue(all(argv[-1] == "-v" for argv, _ in self.runner.calls))
         state = State(self.state_path)
         state.load()
@@ -123,7 +139,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("down", "--volumes", runner=runner), 1)
         state = State(self.state_path)
         state.load()
-        # Prosa and Balaio were wiped, Vintém was not.
+        # Prosa, Balaio and Talão were wiped, Vintém was not.
         self.assertEqual(state.data["seeded"], ["pay"])
         self.assertNotIn("sample_order", state.data)
         self.assertIn("webhook", state.data)
@@ -144,6 +160,14 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("seed"), 0)
         self.assertEqual(self.seeded, ["pay", "market"])
         self.assertFalse(any("no sample activity" in line for line in self.output))
+
+    def test_clone_covers_talao(self):
+        (self.root / "talao" / "compose.yaml").unlink()
+        self.assertEqual(self.run_cli("clone"), 0)
+        self.assertEqual(
+            self.runner.calls[0][0],
+            ["git", "clone", "https://github.com/heitorschleder/talao.git", str(self.root / "talao")],
+        )
 
     def test_down_named_only_stops_that_one(self):
         self.assertEqual(self.run_cli("down", "market"), 0)
