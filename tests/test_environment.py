@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vitrine.environment import HOST_OLLAMA, PROSA_WIDGET, stack_env
+from vitrine.environment import HOST_OLLAMA, PROSA_WIDGET, TALAO, stack_env
 from vitrine.state import State
 
 
@@ -51,3 +51,20 @@ class EnvironmentTest(unittest.TestCase):
         environ = {"PROSA_WIDGET_URL": "https://support.example.com/widget/widget.js"}
         env = stack_env("market", self.state, environ, lambda: True, starting=("pay", "market", "assist"))
         self.assertNotIn("PROSA_WIDGET_URL", env)
+
+    def test_balaio_gets_talao_url_when_fiscal_starts(self):
+        env = stack_env("market", self.state, {}, lambda: True, starting=("pay", "fiscal", "market"))
+        self.assertEqual(env, {"VINTEM_WEBHOOK_SECRET": "whsec_abc", "TALAO_URL": TALAO})
+        self.assertEqual(TALAO, "http://host.docker.internal:8430")
+
+    def test_market_alone_has_no_talao_url(self):
+        env = stack_env("market", self.state, {}, lambda: True, starting=("pay", "market"))
+        self.assertNotIn("TALAO_URL", env)
+
+    def test_user_talao_url_wins(self):
+        environ = {"TALAO_URL": "http://host.docker.internal:9999"}
+        env = stack_env("market", self.state, environ, lambda: True, starting=("pay", "fiscal", "market"))
+        self.assertNotIn("TALAO_URL", env)
+
+    def test_fiscal_gets_nothing(self):
+        self.assertEqual(stack_env("fiscal", self.state, {}, lambda: True, starting=("fiscal",)), {})

@@ -34,9 +34,11 @@ def _say(line: str) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="./demo", description="Run the Vintém, Balaio and Prosa showcases.")
+    parser = argparse.ArgumentParser(
+        prog="./demo", description="Run the Vintém, Talão, Balaio and Prosa showcases."
+    )
     commands = parser.add_subparsers(dest="command", required=True)
-    names = {"nargs": "*", "default": ["all"], "metavar": "pay|market|assist|all"}
+    names = {"nargs": "*", "default": ["all"], "metavar": "pay|fiscal|market|assist|all"}
     up = commands.add_parser("up", help="start the showcases (and what they need), wire and seed them")
     up.add_argument("names", **names)
     up.add_argument("--build", action="store_true", help="rebuild the images first (after pulling new code)")
@@ -130,12 +132,13 @@ def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, oll
         out("Not answering from this machine: " + ", ".join(down))
         return 1
 
-    to_seed = [s for s in stacks if s.key in seeders and s.key not in state.data.get("seeded", [])]
+    seedable = [s for s in stacks if s.key in seeders]
+    to_seed = [s for s in seedable if s.key not in state.data.get("seeded", [])]
     if to_seed:
         code = _seed(to_seed, seeders, state, out)
         if code:
             return code
-    else:
+    elif seedable:
         out("Sample activity already created; ./demo seed adds more.")
     _print_addresses(stacks, state, out)
     return 0
@@ -212,7 +215,7 @@ def _print_addresses(stacks: list[Stack], state: State, out) -> None:
         out(stack.title)
         for label, url in stack.urls:
             out(f"  {label:<20} {url}")
-        for line in SAMPLE_CREDENTIALS[stack.key]:
+        for line in SAMPLE_CREDENTIALS.get(stack.key, []):
             out(f"  {line}")
     order = state.data.get("sample_order")
     if order and any(stack.key == "assist" for stack in stacks):

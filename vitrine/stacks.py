@@ -1,4 +1,4 @@
-"""The three showcases, where their checkouts live and how to tell they are up."""
+"""The showcases, where their checkouts live and how to tell they are up."""
 
 from __future__ import annotations
 
@@ -17,6 +17,8 @@ class Stack:
     jobs: tuple[str, ...] = ()
 
 
+# In start order: a showcase comes after everything it needs and after the ones it is wired to when they
+# start in the same run (Talão before Balaio, whose orders service gets TALAO_URL).
 STACKS: dict[str, Stack] = {
     "pay": Stack(
         key="pay",
@@ -34,6 +36,14 @@ STACKS: dict[str, Stack] = {
             "http://localhost:8410/actuator/health",
             "http://localhost:8411/actuator/health",
         ),
+    ),
+    "fiscal": Stack(
+        key="fiscal",
+        repo="talao",
+        title="Talão (invoices)",
+        needs=(),
+        urls=(("Invoices API", "http://127.0.0.1:8430"),),
+        health=("http://127.0.0.1:8430/actuator/health",),
     ),
     "market": Stack(
         key="market",
@@ -74,11 +84,11 @@ STACKS: dict[str, Stack] = {
 
 class UnknownShowcase(ValueError):
     def __init__(self, name: str):
-        super().__init__(f"unknown showcase '{name}'; choose pay, market, assist or all")
+        super().__init__(f"unknown showcase '{name}'; choose pay, fiscal, market, assist or all")
 
 
 def resolve(names: list[str]) -> list[Stack]:
-    """The named showcases plus what they need, dependencies first, each once."""
+    """The named showcases plus what they need, each once, in the start order of STACKS."""
     wanted = list(STACKS) if "all" in names else names
     ordered: list[Stack] = []
 
@@ -93,4 +103,5 @@ def resolve(names: list[str]) -> list[Stack]:
 
     for name in wanted:
         visit(name)
-    return ordered
+    start_order = list(STACKS)
+    return sorted(ordered, key=lambda stack: start_order.index(stack.key))

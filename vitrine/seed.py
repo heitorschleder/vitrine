@@ -30,7 +30,8 @@ CARD_OK = {
     "holderName": "Ana Lima",
 }
 CARD_DECLINED = {**CARD_OK, "number": "4000000000070005"}
-BUYER = {"name": "Ana Lima (sample)", "email": "ana@example.com"}
+# A valid sample CPF (check digits right); Balaio puts it on the order's invoice.
+BUYER = {"name": "Ana Lima (sample)", "email": "ana@example.com", "taxId": "529.982.247-25"}
 ADDRESS = {
     "street": "Rua das Flores",
     "number": "120",
@@ -42,6 +43,10 @@ ADDRESS = {
 
 
 class SeedError(RuntimeError):
+    pass
+
+
+class PollTimeout(SeedError):
     pass
 
 
@@ -161,7 +166,7 @@ def _poll(
         if done(value):
             return value
         sleep(0.5)
-    raise SeedError(f"timed out waiting for {what}")
+    raise PollTimeout(f"timed out waiting for {what}")
 
 
 def _pix_txid(call: Call, copy_paste: str) -> str:
@@ -170,6 +175,35 @@ def _pix_txid(call: Call, copy_paste: str) -> str:
         if (payment.get("pix") or {}).get("copyPaste") == copy_paste:
             return payment["pix"]["txid"]
     raise SeedError("the Pix charge Balaio created is not among Vintém's latest 20 payments")
+
+
+def _invoice_lines(call: Call, order_id: str, sleep: Callable[[float], None]) -> list[str]:
+    """What Talão issued for this confirmed order, once no invoice is pending.
+
+    Balaio issues invoices from its own Kafka consumer, so they appear a moment after confirmation. The
+    order has no `invoices` when Balaio runs without TALAO_URL; then there is nothing to report.
+    """
+    try:
+        order = _poll(
+            lambda: _expect(call("GET", f"{ORDERS}/orders/{order_id}"), "order", 200),
+            lambda order: all(invoice["status"] != "PENDING" for invoice in order.get("invoices") or []),
+            20,
+            sleep,
+            "the order's invoices",
+        )
+    except PollTimeout:
+        return [f"Talão: the invoice for order {order_id} is still being issued; the order page will show it"]
+    lines = []
+    for invoice in order.get("invoices") or []:
+        if invoice["status"] == "AUTHORIZED":
+            lines.append(
+                f"Talão: NF-e {invoice['number']} authorized for {invoice['sellerName']}"
+                f" ({invoice['accessKey']})"
+            )
+        else:
+            reason = f": {invoice['reason']}" if invoice.get("reason") else ""
+            lines.append(f"Talão: invoice for {invoice['sellerName']} {invoice['status'].lower()}{reason}")
+    return lines
 
 
 def _claim_shipment(call: Call, order_id: str, item_count: int, sleep: Callable[[float], None]) -> dict:
@@ -282,9 +316,13 @@ def seed_market(
         204,
     )
 
+    # Last, so the Pix order and the courier steps give Balaio time to issue the card order's invoices.
+    invoices = _invoice_lines(call, card_order["id"], sleep)
+
     state.data["sample_order"] = card_order["id"]
     return [
         f"Balaio: order {card_order['id']} paid by card, package {shipment['trackingCode']} on its way",
         f"Balaio: order {pix_order['id']} paid by Pix, confirmed {confirmed_in:.1f} s after payment",
+        *invoices,
         f"Order page: http://localhost:8423/orders/{card_order['id']}",
     ]
