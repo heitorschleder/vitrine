@@ -81,10 +81,13 @@ registers a new one. Compose then restarts Balaio's orders service with the new 
   each container's highest `docker stats` reading. With `./demo up --lite` it was **4.0 GB**. Every
   container has a memory limit and each Java service sizes its heap from it
   ([ADR 0002](docs/adr/0002-memory-budget.md)), so one busy service cannot take the others down.
+  These figures assume Ollama runs on the host. Without it, Prosa's Ollama runs in Docker and needs
+  about 5 GB more for the 7B model: give Docker 12 GB, or leave `assist` out (`./demo up market fiscal`).
 - Python 3.11 or newer (the script uses the standard library only).
 - The four repositories cloned next to this one. `./demo clone` clones the missing ones, or point
   `VITRINE_CHECKOUTS` at the folder that holds them.
-- For Prosa: Ollama on the host with `qwen2.5:7b` and `nomic-embed-text`, or patience. Prosa's compose
+- For Prosa: Ollama on the host with `qwen2.5:7b` and `nomic-embed-text`, or patience and the extra
+  memory above. Prosa's compose
   pulls both models (about 5 GB) the first time, into the host's Ollama when it is the one in use, into
   Docker otherwise.
 

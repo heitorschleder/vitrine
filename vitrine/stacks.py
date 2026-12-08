@@ -45,6 +45,8 @@ STACKS: dict[str, Stack] = {
             "http://localhost:8410/actuator/health",
             "http://localhost:8411/actuator/health",
         ),
+        # Checked against vintem's compose.yaml: only grafana depends on the other two, and no service on
+        # them. Re-check when that file adds a depends_on.
         optional=("tempo", "prometheus", "grafana"),
         optional_urls=("Grafana",),
     ),
