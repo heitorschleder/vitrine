@@ -221,3 +221,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_cli("up"), 2)
         self.assertEqual(self.runner.calls, [])
         self.assertTrue(any("./demo clone" in line for line in self.output))
+
+    def test_journey_command_returns_the_journey_code(self):
+        def journey(out):
+            out("journey ran")
+            return 1
+
+        code = main(
+            ["journey"], state_path=self.state_path, root=self.root, journey=journey, out=self.output.append
+        )
+        self.assertEqual(code, 1)
+        self.assertEqual(self.output, ["journey ran"])
+        self.assertEqual(self.runner.calls, [])

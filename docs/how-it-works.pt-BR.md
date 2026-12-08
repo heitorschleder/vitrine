@@ -29,7 +29,14 @@ manuais: subir na ordem certa, cadastrar o Balaio como endpoint de webhook no Vi
   o seed consulta o pedido pago com cartão até nenhuma nota estar `PENDING` (até 20 s) e mostra número e
   chave de acesso de cada uma. Sem `invoices` no pedido (Balaio sem `TALAO_URL`) não mostra nada; se o
   prazo acaba, avisa que a nota ainda está sendo emitida, sem falhar.
-- `vitrine/cli.py`: os comandos `up`, `down`, `status`, `seed`, `clone`.
+- `vitrine/journey.py`: a jornada inteira contra as pilhas rodando, em 17 passos: pedido no Balaio com
+  Pix, a Ana paga pela carteira do Vintém, pedido confirmado, nota autorizada no Talão, entregador
+  retira e manda GPS, rastreio, o copiloto do Prosa diz onde está o pedido e propõe o estorno total, o
+  operador confirma, e então cada sistema tem que mostrar o estorno (pagamento `REFUNDED`, saldo da Ana de
+  volta, pedido `REFUNDED`, nota `CANCELLED`, pacote cancelado ou marcado para voltar ao vendedor). Cada
+  passo depende do anterior, então depois da primeira falha os outros aparecem como `SKIP`. Sai com 0 só
+  se todos passam.
+- `vitrine/cli.py`: os comandos `up`, `down`, `status`, `seed`, `journey`, `clone`.
 
 ## Perguntas de entrevista
 
@@ -46,3 +53,10 @@ manuais: subir na ordem certa, cadastrar o Balaio como endpoint de webhook no Vi
   porque o Talão é opcional para o Balaio.
 - **Por que `ingest` roda separado?** `up --wait` trata como falha um container que termina, mesmo com
   código 0, quando ninguém depende dele.
+- **Como a jornada lida com um modelo de 7B que nem sempre obedece?** O passo do estorno pede de novo,
+  com o id do pagamento e o valor em centavos explícitos; se o modelo ainda não propõe, o passo falha
+  mostrando a resposta dele. O teste confere a ação que o Prosa guardou (pagamento, valor, `PENDING`),
+  não o texto da resposta.
+- **Por que a jornada repõe estoque?** Cada jornada vende um pacote que não volta (o pacote já saiu com o
+  entregador quando o estorno acontece). Quando o café acaba, o primeiro passo faz um ajuste de +10 pela
+  API de admin do Balaio e diz isso na linha do passo.

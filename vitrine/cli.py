@@ -11,6 +11,7 @@ from vitrine.checkouts import CloneError, MissingCheckout, clone_missing, defaul
 from vitrine.compose import Compose, ComposeError, Runner, default_runner
 from vitrine.environment import host_ollama_up, stack_env
 from vitrine.http import Unreachable, is_up, wait_healthy
+from vitrine.journey import run_journey
 from vitrine.seed import SeedError, seed_market, seed_pay
 from vitrine.stacks import STACKS, Stack, UnknownShowcase, resolve
 from vitrine.state import State, StateError
@@ -51,6 +52,9 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="which showcases answer, and their addresses")
     commands.add_parser("seed", help="create another round of sample activity").add_argument("names", **names)
     commands.add_parser("clone", help="clone the showcase repositories that are missing")
+    commands.add_parser(
+        "journey", help="buy, pay from the wallet, ship, track, refund through Prosa; check every step"
+    )
     return parser
 
 
@@ -67,6 +71,7 @@ def main(
     ollama_up: Callable[[], bool] = host_ollama_up,
     out: Callable[[str], None] = _say,
     runner: Runner = default_runner,
+    journey: Callable[[Callable[[str], None]], int] = run_journey,
 ) -> int:
     try:
         args = _parser().parse_args(argv)
@@ -92,6 +97,8 @@ def main(
                 else f"All showcases are already in {root}"
             )
             return 0
+        if args.command == "journey":
+            return journey(out)
         if args.command == "status":
             _status(list(STACKS.values()), out)
             return 0

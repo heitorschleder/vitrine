@@ -104,6 +104,7 @@ The first `./demo up` builds every image and takes several minutes. Later runs t
 | `./demo seed [pay\|market]` | Another round of sample activity |
 | `./demo down [names]` | Stops them, last started first; data stays |
 | `./demo down --volumes [names]` | Also deletes their data, and forgets what the state file said about it |
+| `./demo journey` | Runs the whole buyer journey against the running showcases and checks every step (below) |
 | `./demo clone` | Clones the showcase repositories that are missing |
 
 Each showcase still runs on its own with `docker compose up` in its repository. Everything here goes
@@ -133,6 +134,65 @@ the showcases already ship. Descriptions and the buyer are labelled "(sample)"; 
 
 These are sandbox values for a local stack, documented in each showcase's README.
 
+## The journey
+
+`./demo journey` runs the whole product end to end against the stacks `./demo up` started, and prints
+one line per step. Exit code 0 means every step passed.
+
+1. Balaio has the sample coffee in stock. When repeated runs sold it out, it adds 10 packs through
+   Balaio's admin stock API, and the line says so.
+2. A buyer orders one pack on Balaio and chooses Pix.
+3. Ana Lima (sample) signs in to her Vintém wallet.
+4. The wallet reads Balaio's Pix code as a charge from the merchant, for the order's amount.
+5. Ana pays it from the wallet, and her balance drops by that amount.
+6. Balaio confirms the order (Vintém's webhook).
+7. Talão authorizes the seller's invoice.
+8. The sample courier claims the package, picks it up and sends a GPS point.
+9. Tracking shows the package picked up, with its live position.
+10. In Prosa, the operator asks the copilot where the order is; it must look it up with `track_order`.
+11. The operator asks for a full refund; the copilot must propose one for that payment and amount. A
+    7B model sometimes does not, so the journey asks once more, naming the payment id and the amount in
+    centavos. If there is still no proposal, the step fails and shows the model's reply.
+12. The operator confirms the refund.
+13. Vintém shows the payment `REFUNDED`.
+14. Ana's balance is back where it started.
+15. Balaio shows the order `REFUNDED`, for the full amount.
+16. Talão shows the invoice `CANCELLED`.
+17. Shipping cancelled the package, or flagged it to go back to the seller when it was already picked up
+    (as here).
+
+After the first failure the other steps print `SKIP`, since each needs the one before. Ana's wallet
+session is signed out at the end either way. Each run creates a new order and a new payment (the
+idempotency keys carry the run's timestamp), so it can run as often as you like.
+
+A real run on 2026-12-08, after `./demo up --build --lite`, Prosa on the host's Ollama (`qwen2.5:7b`),
+38 seconds in total:
+
+```
+Journey 20261208222809 against the running showcases
+PASS   1. Balaio has coffee in stock: coffee was sold out; restocked 10 packs
+PASS   2. A buyer orders on Balaio and gets a Pix code: order 9a361058-…, R$ 24,90, Pix code issued
+PASS   3. Ana signs in to her Vintém wallet: balance R$ 1.500,00
+PASS   4. The wallet reads the code as a merchant charge: charge from Padaria Central (sample), R$ 24,90
+PASS   5. Ana pays it from the wallet: Vintém payment 125ceea8-…; Ana's balance R$ 1.475,10
+PASS   6. Balaio confirms the order: CONFIRMED 0.7 s after payment
+PASS   7. Talão authorizes the invoice: NF-e 4 AUTHORIZED for Casa Aroma (sample)
+PASS   8. The courier claims, picks up and sends GPS: package BLRCZLDGH7RM claimed, picked up, one GPS point in Curitiba
+PASS   9. Tracking shows the package on its way: PICKED_UP, live position shown, on its way to Curitiba
+PASS  10. Prosa's copilot says where the order is: "Your order 9a361058-… is confirmed and the total amount was R$ 24,90. The item is a "Café moído para coado 250 g" from "Casa Aroma (s…"
+PASS  11. The copilot proposes a full refund: refund of R$ 24,90 proposed, waiting for the operator
+PASS  12. The operator confirms the refund: EXECUTED
+PASS  13. Vintém shows the payment REFUNDED: REFUNDED
+PASS  14. Ana's balance is restored: back to R$ 1.500,00
+PASS  15. Balaio marks the order REFUNDED: REFUNDED, R$ 24,90
+PASS  16. Talão cancels the invoice: NF-e 4 CANCELLED
+PASS  17. Shipping cancels or flags the package: BLRCZLDGH7RM flagged: return to seller
+Journey passed: 17 of 17 steps
+```
+
+Ids are shortened here. A second run right after passed all 17 steps too, and no container restarted or
+was killed for memory.
+
 ## Troubleshooting
 
 - **A port is taken.** Each showcase's README lists the variables that move its ports (for example
@@ -149,6 +209,11 @@ These are sandbox values for a local stack, documented in each showcase's README
   comes, run `docker compose logs orders` in the `balaio` checkout.
 - **A container exited with code 137, or Postgres keeps restarting.** Docker ran out of memory. Check
   Docker Desktop's memory setting (8 GB or more), stop other containers, or use `./demo up --lite`.
+- **`./demo journey` fails at step 7 with "the order's invoice".** Balaio runs without Talão. Start
+  everything with `./demo up` (or `./demo up all`), which wires them.
+- **`./demo journey` fails at step 10 or 11.** The copilot needs Prosa and its chat model. A first turn
+  on a cold model can take a minute; the journey waits up to 3 minutes per turn. Run it again: each run
+  is independent.
 - **Prosa answers slowly.** Ollama in Docker on a Mac runs on the CPU. Start Ollama on the host, then
   `./demo up assist`.
 
@@ -160,7 +225,9 @@ uvx ruff check . && uvx ruff format --check .
 ```
 
 The unit tests run the CLI against a fake `docker compose` and an in-process stand-in for Vintém's
-webhook-endpoint API. The seed scenario talks to the real services, so it is checked by running
+webhook-endpoint API. The journey's tests run its 17 steps against a fake of the four showcases'
+APIs, including the failures: a stack down, a wallet that cannot read the code, a copilot that does not
+propose the refund, a refund that does not reach the wallet. The seed scenario talks to the real services, so it is checked by running
 `./demo up` (results above, 2026-11-30, cached images: 79 s for the first run, 8 s for the next). The
 Talão step and its seed line came later and have not been through a full run yet.
 
