@@ -209,8 +209,9 @@ was killed for memory.
   comes, run `docker compose logs orders` in the `balaio` checkout.
 - **A container exited with code 137, or Postgres keeps restarting.** Docker ran out of memory. Check
   Docker Desktop's memory setting (8 GB or more), stop other containers, or use `./demo up --lite`.
-- **`./demo journey` fails at step 7 with "the order's invoice".** Balaio runs without Talão. Start
-  everything with `./demo up` (or `./demo up all`), which wires them.
+- **`./demo journey` fails at step 7.** "127.0.0.1:8430 … is unreachable" means Talão is not running.
+  "timed out waiting for the order's invoice" means Balaio was started without Talão (for example
+  `./demo up market`). `./demo up` starts both and wires them.
 - **`./demo journey` fails at step 10 or 11.** The copilot needs Prosa and its chat model. A first turn
   on a cold model can take a minute; the journey waits up to 3 minutes per turn. Run it again: each run
   is independent.

@@ -63,6 +63,7 @@ class FakeShowcases:
         stock = f"/admin/stock/{COFFEE}"
         routes = {
             ("GET", stock): (200, {"available": self.available}),
+            ("GET", "/actuator/health"): (200, {"status": "UP"}),
             ("POST", stock + "/adjustments"): (201, {"available": self.available + 10}),
             ("POST", "/carts"): (201, {"id": "c1"}),
             ("PUT", f"/carts/c1/items/{COFFEE}"): (200, {}),
@@ -202,6 +203,16 @@ class JourneyTest(unittest.TestCase):
         first = step_lines(lines)[0]
         self.assertTrue(first.startswith("FAIL"), first)
         self.assertIn("is unreachable", first)
+
+    def test_talao_down_fails_the_invoice_step_as_unreachable(self):
+        fake = FakeShowcases()
+        fake.down = "127.0.0.1:8430"
+        code, lines = run(fake)
+        self.assertEqual(code, 1)
+        steps = step_lines(lines)
+        self.assertTrue(steps[6].startswith("FAIL"), steps[6])
+        self.assertIn("8430", steps[6])
+        self.assertIn("is unreachable", steps[6])
 
     def test_restocks_when_out_of_stock(self):
         fake = FakeShowcases()

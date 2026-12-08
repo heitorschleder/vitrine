@@ -14,7 +14,7 @@ from __future__ import annotations
 import contextlib
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from vitrine.http import Unreachable
@@ -35,6 +35,7 @@ from vitrine.seed import (
 from vitrine.wiring import AUTH as MERCHANT_AUTH
 
 WALLET = "http://localhost:8413"
+TALAO_HEALTH = "http://127.0.0.1:8430/actuator/health"
 AGENT = "http://127.0.0.1:8611"
 ADMIN_AUTH = {"Authorization": "Bearer sandbox-admin-token"}
 OPERATOR_AUTH = {"Authorization": "Bearer sandbox-operator-token"}
@@ -70,7 +71,6 @@ class Journey:
     tracking_code: str = ""
     conversation_id: str = ""
     action_id: str = ""
-    notes: dict[str, Any] = field(default_factory=dict)
 
     def key(self, step: str) -> dict[str, str]:
         return {"Idempotency-Key": f"vitrine-journey-{self.run}-{step}"}
@@ -187,11 +187,13 @@ def _confirmed(j: Journey) -> str:
 
 
 def _invoice(j: Journey) -> str:
+    # Balaio retries invoicing while Talão is down, so a stopped Talão would only look like a slow invoice.
+    _expect(j.call("GET", TALAO_HEALTH, timeout=5), "Talão health", 200)
     order = j.wait_for(
         j.order,
         lambda o: bool(o.get("invoices")) and all(i["status"] != "PENDING" for i in o["invoices"]),
         30,
-        "the order's invoice (is Balaio running with Talão? ./demo up wires them)",
+        "the order's invoice (was Balaio started with Talão? ./demo up wires them)",
     )
     invoices = order["invoices"]
     if any(i["status"] != "AUTHORIZED" for i in invoices):
