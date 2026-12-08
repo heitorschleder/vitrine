@@ -75,9 +75,12 @@ registers a new one. Compose then restarts Balaio's orders service with the new 
 
 ## Requirements
 
-- Docker with Compose 2.20 or newer, and about 8 GB of memory for Docker. Vintém, Balaio and Prosa
-  measured 4.3 GB with Prosa on the host's Ollama; Talão (one Spring Boot service and a Postgres) has
-  not been measured with them yet.
+- Docker with Compose 2.20 or newer, and 8 GB of memory for Docker (Docker Desktop's default on a
+  16 GB Mac). Measured on 2026-12-08 with all four showcases up, Prosa on the host's Ollama, one copilot
+  answer, a seed round and a 30-second load test on Vintém's payments: **4.6 GB** at peak, adding up
+  each container's highest `docker stats` reading. With `./demo up --lite` it was **4.0 GB**. Every
+  container has a memory limit and each Java service sizes its heap from it
+  ([ADR 0002](docs/adr/0002-memory-budget.md)), so one busy service cannot take the others down.
 - Python 3.11 or newer (the script uses the standard library only).
 - The four repositories cloned next to this one. `./demo clone` clones the missing ones, or point
   `VITRINE_CHECKOUTS` at the folder that holds them.
@@ -93,6 +96,7 @@ The first `./demo up` builds every image and takes several minutes. Later runs t
 |---|---|
 | `./demo up [pay\|fiscal\|market\|assist\|all]` | Starts the showcases and what they need (`market` also starts `pay`; `assist` starts `pay`, `market` and `assist`; only `all` or `fiscal` start Talão), wires and seeds them. Default `all` |
 | `./demo up --build` | The same, rebuilding the images first. Use it after pulling new code in a showcase |
+| `./demo up --lite` | The same without Vintém's Grafana, Tempo and Prometheus (about 0.4 GB less); stops them if a previous run started them. Payments keeps working and its traces are dropped |
 | `./demo status` | Which showcases answer, and their addresses |
 | `./demo seed [pay\|market]` | Another round of sample activity |
 | `./demo down [names]` | Stops them, last started first; data stays |
@@ -140,6 +144,8 @@ These are sandbox values for a local stack, documented in each showcase's README
 - **The seed says the invoice is still being issued.** Balaio issues it from Kafka after the order
   confirms, and retries while Talão is unreachable. The order page shows it once it is there; if it never
   comes, run `docker compose logs orders` in the `balaio` checkout.
+- **A container exited with code 137, or Postgres keeps restarting.** Docker ran out of memory. Check
+  Docker Desktop's memory setting (8 GB or more), stop other containers, or use `./demo up --lite`.
 - **Prosa answers slowly.** Ollama in Docker on a Mac runs on the CPU. Start Ollama on the host, then
   `./demo up assist`.
 

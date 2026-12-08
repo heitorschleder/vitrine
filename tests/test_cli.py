@@ -76,6 +76,40 @@ class CliTest(unittest.TestCase):
         self.assertEqual(balaio_env["TALAO_URL"], "http://host.docker.internal:8430")
         self.assertTrue(any("http://127.0.0.1:8430" in line for line in self.output))
 
+    def test_up_lite_skips_and_stops_vintem_observability(self):
+        runner = RecordingRunner()
+        listed = "postgres\ntempo\nprometheus\ngrafana\npayments\n"
+        code = main(
+            ["up", "pay", "--lite"],
+            compose=Compose(runner, lambda argv, env: listed),
+            root=self.root,
+            state_path=self.state_path,
+            ensure=self.ensure,
+            seeders={"pay": self.seeder("pay")},
+            wait=lambda urls, timeout_s: [],
+            environ={},
+            ollama_up=lambda: False,
+            out=self.output.append,
+            runner=runner,
+        )
+        self.assertEqual(code, 0)
+        up_argv, stop_argv = (argv for argv, _ in runner.calls)
+        self.assertEqual(up_argv[-5:], ["up", "-d", "--wait", "postgres", "payments"])
+        # A previous full run may have started them; lite leaves them stopped.
+        self.assertEqual(stop_argv[-4:], ["stop", "tempo", "prometheus", "grafana"])
+        self.assertFalse(any("Grafana" in line for line in self.output))
+        self.assertTrue(any("http://localhost:8412" in line for line in self.output))
+
+    def test_up_without_lite_starts_everything(self):
+        self.assertEqual(self.run_cli("up", "pay"), 0)
+        self.assertEqual(len(self.runner.calls), 1)
+        self.assertEqual(self.runner.calls[0][0][-3:], ["up", "-d", "--wait"])
+        self.assertTrue(any("Grafana" in line for line in self.output))
+
+    def test_up_lite_leaves_stacks_without_optional_services_alone(self):
+        self.assertEqual(self.run_cli("up", "fiscal", "--lite"), 0)
+        self.assertEqual([argv[-3:] for argv, _ in self.runner.calls], [["up", "-d", "--wait"]])
+
     def test_up_fiscal_alone_starts_only_talao(self):
         self.assertEqual(self.run_cli("up", "fiscal"), 0)
         self.assertEqual(self.compose_repos(), ["talao"])

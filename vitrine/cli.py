@@ -42,6 +42,9 @@ def _parser() -> argparse.ArgumentParser:
     up = commands.add_parser("up", help="start the showcases (and what they need), wire and seed them")
     up.add_argument("names", **names)
     up.add_argument("--build", action="store_true", help="rebuild the images first (after pulling new code)")
+    up.add_argument(
+        "--lite", action="store_true", help="leave out Vintém's Grafana, Tempo and Prometheus to save memory"
+    )
     down = commands.add_parser("down", help="stop the showcases, last started first")
     down.add_argument("names", **names)
     down.add_argument("--volumes", action="store_true", help="also delete their data")
@@ -100,7 +103,20 @@ def main(
                 # The default: every showcase that has sample activity (Prosa has none).
                 return _seed([s for s in stacks if s.key in seeders], seeders, state, out)
             return _seed([s for s in stacks if s.key in args.names], seeders, state, out)
-        return _up(stacks, args.build, compose, root, state, ensure, seeders, wait, environ, ollama_up, out)
+        return _up(
+            stacks,
+            args.build,
+            args.lite,
+            compose,
+            root,
+            state,
+            ensure,
+            seeders,
+            wait,
+            environ,
+            ollama_up,
+            out,
+        )
     except (UnknownShowcase, MissingCheckout) as error:
         out(str(error))
         return 2
@@ -109,7 +125,7 @@ def main(
         return 1
 
 
-def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, ollama_up, out) -> int:
+def _up(stacks, build, lite, compose, root, state, ensure, seeders, wait, environ, ollama_up, out) -> int:
     checkouts = find_checkouts(root, stacks)
     for stack in stacks:
         out(f"Starting {stack.title} from {checkouts[stack.key]}")
@@ -119,7 +135,11 @@ def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, oll
             env = stack_env(stack.key, state, environ, ollama_up, starting=[s.key for s in stacks])
             if "OLLAMA_URL" in env:
                 out("Using the Ollama running on this machine (set OLLAMA_URL to choose another)")
-            compose.up(checkouts[stack.key], env, build=build, jobs=stack.jobs)
+            skip = stack.optional if lite else ()
+            compose.up(checkouts[stack.key], env, build=build, jobs=stack.jobs, skip=skip)
+            if skip:
+                # A previous full run may have started them; lite is meant to free their memory.
+                compose.stop(checkouts[stack.key], skip)
         except (ComposeError, WiringError, Unreachable) as error:
             out(f"{stack.title} did not start: {error}")
             return 1
@@ -140,7 +160,7 @@ def _up(stacks, build, compose, root, state, ensure, seeders, wait, environ, oll
             return code
     elif seedable:
         out("Sample activity already created; ./demo seed adds more.")
-    _print_addresses(stacks, state, out)
+    _print_addresses(stacks, state, out, lite)
     return 0
 
 
@@ -209,11 +229,11 @@ def _status(stacks: list[Stack], out) -> None:
                 out(f"  {label:<20} {url}")
 
 
-def _print_addresses(stacks: list[Stack], state: State, out) -> None:
+def _print_addresses(stacks: list[Stack], state: State, out, lite: bool = False) -> None:
     out("")
     for stack in stacks:
         out(stack.title)
-        for label, url in stack.urls:
+        for label, url in stack.addresses(lite):
             out(f"  {label:<20} {url}")
         for line in SAMPLE_CREDENTIALS.get(stack.key, []):
             out(f"  {line}")

@@ -41,6 +41,20 @@ class ComposeTest(unittest.TestCase):
         )
         self.assertEqual(self.runner.calls[1][1], {"A": "1"})
 
+    def test_up_skips_listed_services(self):
+        compose = Compose(self.runner, lambda argv, env: "postgres\ngrafana\npayments\n")
+        compose.up(self.checkout, {}, skip=("grafana",))
+        self.assertEqual(self.runner.calls[0][0], [*self.BASE, "up", "-d", "--wait", "postgres", "payments"])
+
+    def test_stop_argv(self):
+        self.compose.stop(self.checkout, ("grafana", "tempo"))
+        self.assertEqual(self.runner.calls[0][0], [*self.BASE, "stop", "grafana", "tempo"])
+
+    def test_failed_stop_raises(self):
+        compose = Compose(RecordingRunner(fail_on="stop", code=4))
+        with self.assertRaisesRegex(ComposeError, r"docker compose stop failed in vintem \(exit 4\)"):
+            compose.stop(self.checkout, ("grafana",))
+
     def test_failed_job_raises(self):
         runner = RecordingRunner(fail_on="--exit-code-from", code=3)
         compose = Compose(runner, lambda argv, env: "agent\ningest\n")
