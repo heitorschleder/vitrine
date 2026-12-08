@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""./demo up | down | status | seed | clone. See README.md."""
+"""./demo up | down | status | seed | journey | clone. See README.md."""
 
 import sys
 from pathlib import Path

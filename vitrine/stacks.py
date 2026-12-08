@@ -15,6 +15,15 @@ class Stack:
     health: tuple[str, ...]
     # One-shot services nothing depends on; they run to completion after the others are healthy.
     jobs: tuple[str, ...] = ()
+    # Services `./demo up --lite` leaves out to save memory; nothing else in the stack depends on them.
+    optional: tuple[str, ...] = ()
+    # Labels in `urls` served by those services, left out of the addresses when they are not running.
+    optional_urls: tuple[str, ...] = ()
+
+    def addresses(self, lite: bool = False) -> tuple[tuple[str, str], ...]:
+        if not lite:
+            return self.urls
+        return tuple((label, url) for label, url in self.urls if label not in self.optional_urls)
 
 
 # In start order: a showcase comes after everything it needs and after the ones it is wired to when they
@@ -36,6 +45,10 @@ STACKS: dict[str, Stack] = {
             "http://localhost:8410/actuator/health",
             "http://localhost:8411/actuator/health",
         ),
+        # Checked against vintem's compose.yaml: only grafana depends on the other two, and no service on
+        # them. Re-check when that file adds a depends_on.
+        optional=("tempo", "prometheus", "grafana"),
+        optional_urls=("Grafana",),
     ),
     "fiscal": Stack(
         key="fiscal",

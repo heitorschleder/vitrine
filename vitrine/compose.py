@@ -32,18 +32,24 @@ class Compose:
         self._list = lister
 
     def up(
-        self, checkout: Path, env: dict[str, str], build: bool = False, jobs: tuple[str, ...] = ()
+        self,
+        checkout: Path,
+        env: dict[str, str],
+        build: bool = False,
+        jobs: tuple[str, ...] = (),
+        skip: tuple[str, ...] = (),
     ) -> None:
         """Starts the project and waits until it is healthy, then runs its one-shot jobs to completion.
 
         `--wait` treats a container that exits as a failure, even with code 0, unless another service
         depends on it. Jobs nothing depends on (Prosa's ingest) are left out of the wait and run after.
+        Services in `skip` are not started at all; nothing else may depend on them.
         """
         build_flag = ["--build"] if build else []
         services: list[str] = []
-        if jobs:
+        if jobs or skip:
             listed = self._list([*self._base(checkout), "config", "--services"], env).split()
-            services = [service for service in listed if service not in jobs]
+            services = [service for service in listed if service not in jobs and service not in skip]
         self._compose(checkout, "up", ["up", "-d", *build_flag, "--wait", *services], env)
         for job in jobs:
             code = self._run(
@@ -51,6 +57,9 @@ class Compose:
             )
             if code != 0:
                 raise ComposeError(f"{job} failed in {checkout.name} (exit {code})")
+
+    def stop(self, checkout: Path, services: tuple[str, ...]) -> None:
+        self._compose(checkout, "stop", ["stop", *services], None)
 
     def down(self, checkout: Path, volumes: bool) -> None:
         self._compose(checkout, "down", ["down", "-v"] if volumes else ["down"], None)
