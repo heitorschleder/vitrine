@@ -99,6 +99,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(stop_argv[-4:], ["stop", "tempo", "prometheus", "grafana"])
         self.assertFalse(any("Grafana" in line for line in self.output))
         self.assertTrue(any("http://localhost:8412" in line for line in self.output))
+        # The dashboard signs in with e-mail and password since vintem#24;
+        # the API key is for the payments API only.
+        self.assertTrue(
+            any("Dashboard sign-in: owner@padaria.example / sandbox-owner-1" in line for line in self.output)
+        )
+        self.assertTrue(any("viewer@padaria.example / sandbox-viewer-1" in line for line in self.output))
+        self.assertFalse(any("Dashboard sign-in key" in line for line in self.output))
+        self.assertTrue(
+            any("Payments API key: vk_test_SamplePadariaCentralSandbox00001" in line for line in self.output)
+        )
 
     def test_up_without_lite_starts_everything(self):
         self.assertEqual(self.run_cli("up", "pay"), 0)

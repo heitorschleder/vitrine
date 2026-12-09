@@ -20,7 +20,11 @@ from vitrine.wiring import WiringError, ensure_webhook
 PAYMENTS = "http://localhost:8411"
 HEALTH_TIMEOUT_S = 180
 SAMPLE_CREDENTIALS = {
-    "pay": ["Dashboard sign-in key: vk_test_SamplePadariaCentralSandbox00001"],
+    "pay": [
+        "Dashboard sign-in: owner@padaria.example / sandbox-owner-1"
+        " (viewer: viewer@padaria.example / sandbox-viewer-1)",
+        "Payments API key: vk_test_SamplePadariaCentralSandbox00001",
+    ],
     "market": [
         "Seller sign-in key: bk_test_SampleCasaAromaSandbox0000000001",
         "Courier key: ck_test_SampleCourierJoaoSandbox00000001",
