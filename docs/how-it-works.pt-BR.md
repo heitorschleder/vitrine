@@ -36,6 +36,9 @@ manuais: subir na ordem certa, cadastrar o Balaio como endpoint de webhook no Vi
   volta, pedido `REFUNDED`, nota `CANCELLED`, pacote cancelado ou marcado para voltar ao vendedor). Cada
   passo depende do anterior, então depois da primeira falha os outros aparecem como `SKIP`. Sai com 0 só
   se todos passam.
+- `recording/`: um pacote Node com Playwright que grava a mesma jornada nos apps (vitrine da Balaio,
+  app da carteira Vintém, página do pedido, console do Prosa) e monta o GIF do README com ffmpeg. Fica
+  fora do `./demo` para o CLI continuar só com a biblioteca padrão do Python (ADR 0003).
 - `vitrine/cli.py`: os comandos `up`, `down`, `status`, `seed`, `journey`, `clone`.
 
 ## Perguntas de entrevista
@@ -60,3 +63,9 @@ manuais: subir na ordem certa, cadastrar o Balaio como endpoint de webhook no Vi
 - **Por que a jornada repõe estoque?** Cada jornada vende um pacote que não volta (o pacote já saiu com o
   entregador quando o estorno acontece). Quando o café acaba, o primeiro passo faz um ajuste de +10 pela
   API de admin do Balaio e diz isso na linha do passo.
+- **Por que cada cena da gravação tem sua própria janela?** O Playwright grava um vídeo por página, com
+  tamanho fixo. A carteira é um app de celular (390 px) e os outros são web (1280 px); com uma janela por
+  cena, cada um aparece no tamanho certo e o ffmpeg centraliza a carteira no quadro.
+- **A gravação não esconde a lentidão do modelo?** Corta as esperas pelas respostas do copiloto para
+  menos de dois segundos, e o README diz isso. O resto roda em tempo real. O script confere o que cada
+  tela mostra, então uma jornada quebrada falha em vez de virar GIF.

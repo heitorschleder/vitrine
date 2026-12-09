@@ -1,0 +1,19 @@
+{
+  "name": "@vitrine/recording",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "test": "playwright test -c playwright.config.ts",
+    "typecheck": "tsc --noEmit",
+    "record": "playwright test -c playwright.record.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^20.19.43",
+    "typescript": "^6.0.3"
+  }
+}
