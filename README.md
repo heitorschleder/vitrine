@@ -136,6 +136,16 @@ These are sandbox values for a local stack, documented in each showcase's README
 
 ## The journey
 
+![The journey: a Balaio order paid with Pix from the Vintém wallet app, tracked live, refunded through Prosa's copilot](docs/images/journey.gif)
+
+The same journey in the apps, recorded against the running showcases (70 s; full quality in
+[docs/images/journey.mp4](docs/images/journey.mp4)): a buyer orders coffee from Casa Aroma (sample) and
+chooses Pix, Ana pays the code in the Vintém wallet app, Balaio confirms the order, Talão authorizes the
+invoice and the package moves live on the order page, then an operator has Prosa's copilot propose the
+refund and confirms it, Balaio shows the order refunded and Ana's wallet gets the money back. The waits
+for the model's answers are cut to under two seconds each; everything else plays at real speed.
+[Recording the journey](#recording-the-journey) says how to record it again.
+
 `./demo journey` runs the whole product end to end against the stacks `./demo up` started, and prints
 one line per step. Exit code 0 means every step passed.
 
@@ -165,33 +175,62 @@ After the first failure the other steps print `SKIP`, since each needs the one b
 session is signed out at the end either way. Each run creates a new order and a new payment (the
 idempotency keys carry the run's timestamp), so it can run as often as you like.
 
-A real run on 2026-12-08, after `./demo up --build --lite`, Prosa on the host's Ollama (`qwen2.5:7b`),
-38 seconds in total:
+A real run on 2026-12-09, against the stacks of `./demo up --build --lite`, Prosa on the host's Ollama
+(`qwen2.5:7b`), 23 seconds in total:
 
 ```
-Journey 20261208222809 against the running showcases
-PASS   1. Balaio has coffee in stock: coffee was sold out; restocked 10 packs
-PASS   2. A buyer orders on Balaio and gets a Pix code: order 9a361058-…, R$ 24,90, Pix code issued
+Journey 20261209004821 against the running showcases
+PASS   1. Balaio has coffee in stock: 13 packs of coffee available
+PASS   2. A buyer orders on Balaio and gets a Pix code: order fa8f738e-…, R$ 24,90, Pix code issued
 PASS   3. Ana signs in to her Vintém wallet: balance R$ 1.500,00
 PASS   4. The wallet reads the code as a merchant charge: charge from Padaria Central (sample), R$ 24,90
-PASS   5. Ana pays it from the wallet: Vintém payment 125ceea8-…; Ana's balance R$ 1.475,10
-PASS   6. Balaio confirms the order: CONFIRMED 0.7 s after payment
-PASS   7. Talão authorizes the invoice: NF-e 4 AUTHORIZED for Casa Aroma (sample)
-PASS   8. The courier claims, picks up and sends GPS: package BLRCZLDGH7RM claimed, picked up, one GPS point in Curitiba
+PASS   5. Ana pays it from the wallet: Vintém payment 71bc07a3-…; Ana's balance R$ 1.475,10
+PASS   6. Balaio confirms the order: CONFIRMED 1.3 s after payment
+PASS   7. Talão authorizes the invoice: NF-e 8 AUTHORIZED for Casa Aroma (sample)
+PASS   8. The courier claims, picks up and sends GPS: package BL3UTZRY6WMN claimed, picked up, one GPS point in Curitiba
 PASS   9. Tracking shows the package on its way: PICKED_UP, live position shown, on its way to Curitiba
-PASS  10. Prosa's copilot says where the order is: "Your order 9a361058-… is confirmed and the total amount was R$ 24,90. The item is a "Café moído para coado 250 g" from "Casa Aroma (s…"
+PASS  10. Prosa's copilot says where the order is: "Your order fa8f738e-… is confirmed and the total amount was R$ 24,90. The item you ordered was "Café moído para coado 250 g" from "Ca…"
 PASS  11. The copilot proposes a full refund: refund of R$ 24,90 proposed, waiting for the operator
 PASS  12. The operator confirms the refund: EXECUTED
 PASS  13. Vintém shows the payment REFUNDED: REFUNDED
 PASS  14. Ana's balance is restored: back to R$ 1.500,00
 PASS  15. Balaio marks the order REFUNDED: REFUNDED, R$ 24,90
-PASS  16. Talão cancels the invoice: NF-e 4 CANCELLED
-PASS  17. Shipping cancels or flags the package: BLRCZLDGH7RM flagged: return to seller
+PASS  16. Talão cancels the invoice: NF-e 8 CANCELLED
+PASS  17. Shipping cancels or flags the package: BL3UTZRY6WMN flagged: return to seller
 Journey passed: 17 of 17 steps
 ```
 
 Ids are shortened here. A second run right after passed all 17 steps too, and no container restarted or
 was killed for memory.
+
+## Recording the journey
+
+`recording/` holds the Playwright script that made the GIF above. It drives the real apps against the
+running showcases and checks what each screen must show (order status, invoice, package position, the
+pending refund, Ana's balance back where it started), so a recording that does not follow the journey
+fails instead of being saved.
+
+Needs Node 20 or newer, ffmpeg, and the wallet app's web build in the vintem checkout:
+
+```bash
+./demo up --lite
+(cd ../vintem/apps/mobile && fvm flutter build web --pwa-strategy=none --dart-define=WALLET_URL=http://localhost:8413)
+cd recording
+npm ci
+npx playwright install chromium
+npm run record    # about 2 minutes; writes docs/images/journey.mp4 and journey.gif
+```
+
+It films six scenes, each in its own browser window: the web apps at 1280×720, the wallet app at
+390×720 (centred on the frame). Each scene opens with a short title card. ffmpeg cuts the copilot's
+waits, joins the scenes into the MP4 and makes the GIF from it (960 px, 8 fps; the run fails if the GIF
+reaches 10 MB).
+
+What it changes in the sandbox, like `./demo journey`: one new order, paid from Ana's wallet and then
+refunded in full, so her balance ends where it began; the coffee is restocked when sold out; the sample
+courier claims the package (and briefly claims and releases older packages of the same shape that
+nobody took). It stops when Prosa has open handoffs, because they would show in the console's queue;
+`RECORD_CLEAR_QUEUE=1` closes them first.
 
 ## Troubleshooting
 
@@ -231,6 +270,12 @@ APIs, including the failures: a stack down, a wallet that cannot read the code, 
 propose the refund, a refund that does not reach the wallet. The seed scenario talks to the real services, so it is checked by running
 `./demo up` (results above, 2026-11-30, cached images: 79 s for the first run, 8 s for the next). The
 Talão step and its seed line came later and have not been through a full run yet.
+
+The recorder's own logic (cutting the waits, the ffmpeg filters) has unit tests:
+
+```bash
+cd recording && npm ci && npm test && npm run typecheck
+```
 
 ## Decisions
 
