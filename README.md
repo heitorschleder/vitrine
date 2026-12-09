@@ -140,8 +140,8 @@ These are sandbox values for a local stack, documented in each showcase's README
 
 The same journey in the apps, recorded against the running showcases (70 s; full quality in
 [docs/images/journey.mp4](docs/images/journey.mp4)): a buyer orders coffee from Casa Aroma (sample) and
-chooses Pix, Ana pays the code in the Vintém wallet app, Balaio confirms the order, Talão authorizes the
-invoice and the package moves live on the order page, then an operator has Prosa's copilot propose the
+chooses Pix, Ana pays the code in the Vintém wallet app, the order page shows it confirmed with Talão's
+invoice authorized, and the package moves live on the order page, then an operator has Prosa's copilot propose the
 refund and confirms it, Balaio shows the order refunded and Ana's wallet gets the money back. The waits
 for the model's answers are cut to under two seconds each; everything else plays at real speed.
 [Recording the journey](#recording-the-journey) says how to record it again.
@@ -210,7 +210,7 @@ running showcases and checks what each screen must show (order status, invoice, 
 pending refund, Ana's balance back where it started), so a recording that does not follow the journey
 fails instead of being saved.
 
-Needs Node 20 or newer, ffmpeg, and the wallet app's web build in the vintem checkout:
+Needs Node 20 or newer, ffmpeg with libx264, and the wallet app's web build in the vintem checkout:
 
 ```bash
 ./demo up --lite
@@ -224,7 +224,7 @@ npm run record    # about 2 minutes; writes docs/images/journey.mp4 and journey.
 It films six scenes, each in its own browser window: the web apps at 1280×720, the wallet app at
 390×720 (centred on the frame). Each scene opens with a short title card. ffmpeg cuts the copilot's
 waits, joins the scenes into the MP4 and makes the GIF from it (960 px, 8 fps; the run fails if the GIF
-reaches 10 MB).
+reaches 10 MB, and the files in `docs/images/` are then left as they were).
 
 What it changes in the sandbox, like `./demo journey`: one new order, paid from Ana's wallet and then
 refunded in full, so her balance ends where it began; the coffee is restocked when sold out; the sample

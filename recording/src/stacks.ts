@@ -30,6 +30,15 @@ export const ANA = { cpf: "52998224725", password: "vintem-sandbox", name: "Ana 
 export const MERCHANT_NAME = "Padaria Central (sample)";
 
 async function call<T>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const result = await callOr409<T>(method, url, body, headers);
+  if (result === CONFLICT) throw new Error(`${method} ${url} answered 409`);
+  return result;
+}
+
+const CONFLICT = Symbol("409 Conflict");
+
+/** Like `call`, but a 409 (someone else changed it first) comes back as CONFLICT instead of an error. */
+async function callOr409<T>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}): Promise<T | typeof CONFLICT> {
   const response = await fetch(url, {
     method,
     headers: { "Content-Type": "application/json", ...headers },
@@ -37,6 +46,7 @@ async function call<T>(method: string, url: string, body?: unknown, headers: Rec
     signal: AbortSignal.timeout(30_000),
   });
   const text = await response.text();
+  if (response.status === 409) return CONFLICT;
   if (!response.ok) throw new Error(`${method} ${url} answered ${response.status}: ${text}`);
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -95,7 +105,7 @@ export async function vintemPaymentOf(orderId: string): Promise<string> {
   for (let page = 0; page < 10; page++) {
     const list = await call<{ data: { id: string; description: string }[]; hasMore: boolean }>(
       "GET",
-      `${URLS.payments}/payments?limit=100${after ? `&starting_after=${after}` : ""}`,
+      `${URLS.payments}/payments?limit=100${after ? `&startingAfter=${after}` : ""}`,
       undefined,
       MERCHANT,
     );
@@ -150,7 +160,8 @@ export async function courierTakes(orderId: string): Promise<string> {
       if (candidate.sellerName !== ours.sellerName || candidate.district !== district || candidate.itemCount !== units) {
         continue;
       }
-      const claimed = await call<Shipment>("POST", `${base}/${candidate.id}/claim`, undefined, COURIER);
+      const claimed = await callOr409<Shipment>("POST", `${base}/${candidate.id}/claim`, undefined, COURIER);
+      if (claimed === CONFLICT) continue; // another courier took it first
       if (claimed.trackingCode !== ours.trackingCode) {
         await call("POST", `${base}/${candidate.id}/release`, undefined, COURIER);
         continue;
@@ -188,12 +199,15 @@ export async function closeHandoff(id: string): Promise<void> {
  * to close them (RECORD_CLEAR_QUEUE=1), because closing writes to conversations it did not start.
  */
 export async function clearQueue(): Promise<void> {
-  const open = [...(await handoffs("waiting")), ...(await handoffs("assigned"))];
-  if (open.length === 0) return;
-  if (process.env.RECORD_CLEAR_QUEUE !== "1") {
-    throw new Error(`${open.length} handoffs are open in Prosa; close them in the console, or rerun with RECORD_CLEAR_QUEUE=1`);
+  // Prosa lists at most 50 per status, so close page by page until both lists are empty.
+  for (;;) {
+    const open = [...(await handoffs("waiting")), ...(await handoffs("assigned"))];
+    if (open.length === 0) return;
+    if (process.env.RECORD_CLEAR_QUEUE !== "1") {
+      throw new Error(`handoffs are open in Prosa; close them in the console, or rerun with RECORD_CLEAR_QUEUE=1`);
+    }
+    for (const handoff of open) await closeHandoff(handoff.id);
   }
-  for (const handoff of open) await closeHandoff(handoff.id);
 }
 
 /**

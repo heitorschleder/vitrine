@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** Every scene is placed on this frame; the wallet's phone-sized page sits in the middle. */
 export const FRAME = { width: 1280, height: 720, background: "0xf4f4f2" } as const;
@@ -64,10 +64,14 @@ export function gifFilters(width: number, fps: number): { palette: string; apply
 
 const ffmpeg = (args: string[]) => execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args], { stdio: "inherit" });
 
-/** Joins the scenes' videos into `mp4`, then makes `gif` from it. */
+/**
+ * Joins the scenes' videos into `mp4`, then makes `gif` from it. Both are built aside and put in place
+ * only when the GIF is under `maxGifBytes`, so a failed run leaves the previous files alone. The scenes'
+ * videos are deleted either way.
+ */
 export function assemble(
   scenes: (SceneVideo & { webm: string })[],
-  out: { mp4: string; gif: string; gifWidth: number; gifFps: number },
+  out: { mp4: string; gif: string; gifWidth: number; gifFps: number; maxGifBytes: number },
 ): void {
   const work = mkdtempSync(join(tmpdir(), "vitrine-recording-"));
   try {
@@ -78,12 +82,21 @@ export function assemble(
     });
     const list = join(work, "scenes.txt");
     writeFileSync(list, parts.map((part) => `file '${part}'`).join("\n"));
-    ffmpeg(["-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "24", "-movflags", "+faststart", out.mp4]);
+    const mp4 = join(work, "journey.mp4");
+    const gif = join(work, "journey.gif");
+    ffmpeg(["-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "24", "-movflags", "+faststart", mp4]);
     const { palette, apply } = gifFilters(out.gifWidth, out.gifFps);
     const png = join(work, "palette.png");
-    ffmpeg(["-i", out.mp4, "-vf", palette, png]);
-    ffmpeg(["-i", out.mp4, "-i", png, "-lavfi", apply, "-loop", "0", out.gif]);
+    ffmpeg(["-i", mp4, "-vf", palette, png]);
+    ffmpeg(["-i", mp4, "-i", png, "-lavfi", apply, "-loop", "0", gif]);
+    const size = statSync(gif).size;
+    if (size >= out.maxGifBytes) {
+      throw new Error(`the GIF is ${(size / 2 ** 20).toFixed(1)} MB, over the ${(out.maxGifBytes / 2 ** 20).toFixed(0)} MB limit; lower its width or fps`);
+    }
+    copyFileSync(mp4, out.mp4);
+    copyFileSync(gif, out.gif);
   } finally {
     rmSync(work, { recursive: true, force: true });
+    for (const scene of scenes) rmSync(dirname(scene.webm), { recursive: true, force: true });
   }
 }

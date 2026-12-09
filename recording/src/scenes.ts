@@ -1,6 +1,6 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { Browser, Page } from "@playwright/test";
 
@@ -64,6 +64,7 @@ export class Scene {
     const webm = join(mkdtempSync(join(tmpdir(), "vitrine-scene-")), "scene.webm");
     await video.saveAs(webm);
     await video.delete();
+    rmSync(dirname(await video.path()), { recursive: true, force: true });
     return { webm, ...this.size, cuts: mergeCuts(this.waits, KEEP_OF_WAIT_S) };
   }
 

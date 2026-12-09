@@ -1,4 +1,3 @@
-import { statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -21,7 +20,7 @@ import {
   serviceDown,
   vintemPaymentOf,
 } from "../src/stacks.js";
-import { assemble } from "../src/video.js";
+import { assemble, type SceneVideo } from "../src/video.js";
 
 const images = fileURLToPath(new URL("../../docs/images/", import.meta.url));
 const walletApp = `http://127.0.0.1:${WALLET_APP_PORT}/`;
@@ -60,11 +59,12 @@ async function walletSignIn(page: Page) {
 }
 
 test("records the whole journey: order, wallet pays, tracking, refund", async ({ browser }) => {
+  // Fail, not skip: a skipped run would exit 0 with nothing recorded.
   const down = await serviceDown();
-  test.skip(down !== null, `needs the four showcases: ${down}`);
+  if (down) throw new Error(`needs the four showcases: ${down}`);
   await clearQueue();
   await ensureCoffee();
-  const scenes = [];
+  const scenes: (SceneVideo & { webm: string })[] = [];
   let handoff = "";
 
   try {
@@ -191,17 +191,22 @@ test("records the whole journey: order, wallet pays, tracking, refund", async ({
     const back = await Scene.open(browser, PHONE);
     await back.title("6 · Vintém wallet app", "The money is back in Ana's wallet");
     await walletSignIn(back.page);
-    await expect(shown(back.page, /^Refund from Padaria Central/).or(shown(back.page, /Refund.*Padaria Central/))).toBeVisible();
+    // The balance proves the refund arrived; the newest line shows it (rows: "kind, title, …").
     expect(await balance(back.page)).toBe(before);
+    await expect(back.page.getByText(/, money (in|out), R\$/).first()).toHaveText(/^Refund from Padaria Central.*money in, R\$ 24,90/);
     await back.hold(3500);
     scenes.push(await back.finish());
   } finally {
     // A failed run must not leave the handoff in the next run's queue.
-    if (handoff) await closeHandoff(handoff);
+    // A cleanup error must not hide the failure that got us here.
+    if (handoff) await closeHandoff(handoff).catch((error) => console.error(`could not close handoff ${handoff}:`, error));
   }
 
-  const mp4 = `${images}journey.mp4`;
-  const gif = `${images}journey.gif`;
-  assemble(scenes, { mp4, gif, gifWidth: 960, gifFps: 8 });
-  expect(statSync(gif).size).toBeLessThan(10 * 1024 * 1024);
+  assemble(scenes, {
+    mp4: `${images}journey.mp4`,
+    gif: `${images}journey.gif`,
+    gifWidth: 960,
+    gifFps: 8,
+    maxGifBytes: 10 * 1024 * 1024,
+  });
 });
