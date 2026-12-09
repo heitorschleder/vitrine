@@ -124,9 +124,10 @@ the showcases already ship. Descriptions and the buyer are labelled "(sample)"; 
 | Talão | The card order's invoice, one per seller, issued by Balaio when the order confirms. The seed waits up to 20 s for it and prints its number and access key |
 | Prosa | Nothing stored; the last line suggests a question about the order above |
 
-| Sign in | Key or token |
+| Sign in | Key, token or user |
 |---|---|
-| Vintém merchant dashboard (`:8412`) | `vk_test_SamplePadariaCentralSandbox00001` |
+| Vintém merchant dashboard (`:8412`) | `owner@padaria.example` / `sandbox-owner-1` (owner), `viewer@padaria.example` / `sandbox-viewer-1` (viewer) |
+| Vintém payments API (`:8411`) | `vk_test_SamplePadariaCentralSandbox00001` |
 | Balaio seller dashboard (`:8423/seller`) | `bk_test_SampleCasaAromaSandbox0000000001` |
 | Balaio courier app | `ck_test_SampleCourierJoaoSandbox00000001` |
 | Prosa operator console (`:8611/console/`) | `sandbox-operator-token` |
