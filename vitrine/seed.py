@@ -65,8 +65,30 @@ def _run_id() -> str:
     return datetime.now(UTC).strftime("%Y%m%d%H%M%S")
 
 
+def _day(iso: str) -> str:
+    return datetime.strptime(iso, "%Y-%m-%d").strftime("%d/%m/%Y")
+
+
+def _sample_history(call: Call) -> str:
+    """Asks Vintém for the sample merchant's generated history (written at startup in compose); one line."""
+    # A history not yet written takes a few seconds; one that exists comes back at once.
+    status, body = call("POST", f"{PAYMENTS}/sample-history", headers=VINTEM_AUTH, body={}, timeout=120)
+    if status in (200, 201):
+        return (
+            f"Vintém: sample history {_day(body['firstDay'])}–{_day(body['lastDay'])}, "
+            f"{body['payments']} payments (seed {body['seed']})"
+        )
+    if status == 404:
+        return "Vintém: sample history is off in this stack"
+    if status == 409:
+        return "Vintém: no sample history (the merchant already had payments)"
+    raise SeedError(f"sample history answered {status}: {body}")
+
+
 def seed_pay(state: State, call: Call = http_call, run_id: str | None = None) -> list[str]:
     run = run_id or _run_id()
+    # Before the live payments below: Vintém writes history only for a merchant with none yet.
+    history = _sample_history(call)
     card = _expect(
         call(
             "POST",
@@ -131,6 +153,7 @@ def seed_pay(state: State, call: Call = http_call, run_id: str | None = None) ->
         201,
     )
     return [
+        history,
         f"Vintém: card R$ 120,00 captured, R$ 20,00 refunded ({card['id']})",
         f"Vintém: Pix R$ 45,90 paid ({pix['id']})",
         f"Vintém: card R$ 89,90 {declined['status'].lower()} ({declined['id']})",
