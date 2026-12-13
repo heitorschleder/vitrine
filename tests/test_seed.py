@@ -1,6 +1,15 @@
 import unittest
 
-from vitrine.seed import BUYER, SeedError, _checkout, _claim_shipment, _invoice_lines, _pix_txid, _poll
+from vitrine.seed import (
+    BUYER,
+    SeedError,
+    _checkout,
+    _claim_shipment,
+    _invoice_lines,
+    _pix_txid,
+    _poll,
+    _sample_history,
+)
 
 
 class Routes:
@@ -188,3 +197,32 @@ class InvoiceLinesTest(unittest.TestCase):
             ["Talão: the invoice for order o1 is still being issued; the order page will show it"],
         )
         self.assertEqual(sum(sleeps), 20)
+
+
+HISTORY = {"seed": 4815162342, "firstDay": "2026-10-20", "lastDay": "2026-12-12", "days": 54, "payments": 782}
+
+
+class SampleHistoryTest(unittest.TestCase):
+    def line(self, answer):
+        call = Routes({("POST", "/sample-history"): answer})
+        line = _sample_history(call)
+        self.assertEqual(call.requests, [("POST", "/sample-history")])
+        return line
+
+    def test_reports_the_history_with_its_seed(self):
+        expected = "Vintém: sample history 20/10/2026–12/12/2026, 782 payments (seed 4815162342)"
+        self.assertEqual(self.line((201, HISTORY)), expected)
+        self.assertEqual(self.line((200, HISTORY)), expected)
+
+    def test_says_when_the_stack_has_it_off(self):
+        self.assertEqual(self.line((404, None)), "Vintém: sample history is off in this stack")
+
+    def test_says_when_the_merchant_already_had_payments(self):
+        self.assertEqual(
+            self.line((409, {"type": "https://vintem.dev/problems/sample-history-unavailable"})),
+            "Vintém: no sample history (the merchant already had payments)",
+        )
+
+    def test_other_answers_fail_the_seed(self):
+        with self.assertRaisesRegex(SeedError, "sample history answered 503"):
+            self.line((503, None))

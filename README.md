@@ -118,6 +118,7 @@ the showcases already ship. Descriptions and the buyer are labelled "(sample)"; 
 
 | Where | What |
 |---|---|
+| Vintém | 30 to 90 days of generated payments for the sample merchant, so the Reports charts are full. Vintém writes them on first start (labelled "Sample data", random per run); the seed prints the window and the seed that reproduces it (`VINTEM_SAMPLE_HISTORY_SEED`) |
 | Vintém | Card R$ 120,00 authorized, captured and R$ 20,00 refunded; Pix R$ 45,90 paid through the sandbox bank; card R$ 89,90 declined (`4000000000070005`) |
 | Balaio | Order of two packs of coffee paid by card; its package claimed and picked up by the sample courier, with one GPS point in Curitiba |
 | Balaio | Order of one pack paid by Pix, confirmed by Vintém's webhook |
